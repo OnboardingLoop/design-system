@@ -1,0 +1,185 @@
+/* Styleguide entry stylesheet.
+   Pulls in the system's real Tailwind layer (theme.css -> tailwindcss +
+   tokens.css + the @theme bridge), then tells Tailwind to scan both the real
+   component source and the styleguide pages for utility classes. */
+@import "../../theme.css";
+
+@source "../../components/**/*.{ts,tsx}";
+@source "./**/*.{ts,tsx}";
+
+/* ============================================================================
+   THE SYSTEM'S TWO FACES (Bal, 2026-10-09: Poppins for the content of every
+   page, Inter for the UI; from 09-25 to 10-09 Poppins everywhere except
+   inside the product components). The UI is Inter, set through the skin's
+   --font-family (App.tsx boots the skin on Inter); `.sg-face--content` puts
+   Poppins on the page column. The pages that SHOW the product's components (Style Guide,
+   Base, Charts, Agent, Product) wear this scope over their content, which pins
+   the product's own face, Inter, back on: the three tokens the theme derives
+   from --font-family are re-declared here because a custom property that was
+   substituted at :root does not re-resolve lower down, and font-family is set
+   on the scope itself so plain inheritance carries it. The same move the
+   marketing site's `.ala-scope` makes around an embedded demo.
+   ========================================================================== */
+/* THE SYSTEM'S HEADER LINE IS 72 (the shell's own is 60): its two asks, Sign
+   In and Unlock Full Method, are `lg` buttons, the size of the pages' own
+   CTAs (Bal, 2026-10-06), and a 48px control in a 60px bar had 6px of air;
+   72 is the shell's compact header, which carries 48px controls already, and
+   every column reads the one variable, so the three headers stay one line. */
+.sg-system { --hdr-h: 72px; }
+
+/* THE CONTENT'S FACE (Bal, 2026-10-09): the system boots on Inter, the UI's
+   face (App.tsx SYSTEM_SKIN), and the page column of every page that is not a
+   product showcase wears Poppins here, re-declared the same way as below.
+   Feijoa stays the headlines' face (the web page kit's own token). Anything
+   that portals out of the page (a tooltip, a modal) is UI, and Inter. */
+.sg-face--content {
+  --font-family: "Poppins", "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-family);
+  --font-heading: var(--font-family);
+  font-family: var(--font-sans);
+}
+/* A CARD IS THE PRODUCT'S (Bal, 2026-10-12): the house Card (base/card.tsx,
+   the grey tray and its white wells) is a product component wherever it
+   sits, so it wears Inter even on a Poppins page (All Maps' cards) */
+.sg-face--product,
+.sg-face--content [data-slot="card"] {
+  --font-family: "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-family);
+  --font-heading: var(--font-family);
+  font-family: var(--font-sans);
+}
+
+/* ---- THE DOCK'S STRIP (promoted 2026-10-13, on its second use) ----
+   What a page puts in the launcher's resting pill: the map's zoom and its
+   note tool (map/world.tsx), the component kit's look controls (kit-dock.tsx).
+   Groups of controls, a hairline between them, on the pill's own 32px line. */
+.sg-strip { display: inline-flex; align-items: center; gap: 10px; }
+.sg-strip .map-board__tools { gap: 6px; }
+/* a span: blockified as a flex item, but told so, since a 0px line was measured.
+   24 of the strip's 38 (Bal, 2026-10-13: "a little shorter") */
+.sg-strip__div { display: block; flex: none; width: 1px; height: 24px; align-self: center; margin: 0 2px; background: var(--border-strong); }
+
+/* the kit's strip: a face, a swatch and a face of type on the menu buttons;
+   in a menu, the face and the swatch stand in the row's icon seat (the
+   dropdown's `leading`), so every row's label starts on the same line */
+.kit-dock__face { height: 24px; width: auto; margin: -4px 0 -4px -6px; object-fit: contain; object-position: bottom; }
+.kit-dock__swatch { width: 14px; height: 14px; border-radius: 999px; corner-shape: round; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.kit-dock__av { height: 22px; width: 22px; max-width: none; object-fit: contain; object-position: bottom; }
+/* a phone's pill has no room for the type menu */
+@media (max-width: 760px) { .kit-dock [data-wide] { display: none; } }
+
+/* ---- THE KIT'S CATALOG SECTIONS (kit-page.tsx, Bal 2026-10-13) ----
+   a divider, the title bold on the left, the line on the right level with
+   the title's foot; then the entries' cards. A web page section's own air
+   (64 each side) is a sales page's; a catalog keeps half of it. */
+/* THE SAME AIR EACH SIDE OF THE DIVIDER (Bal, 2026-10-13): 32 from the last
+   card of the section before to the line (16 under that section, 16 over
+   this one), and 32 from the line to the title */
+.wp-sec:has(> .kit-sec) { padding-block: 16px; gap: 0; }
+.kit-sec { display: flex; flex-direction: column; gap: 20px; }
+.kit-sec__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding-top: 32px; border-top: 1px solid var(--border-strong); }
+.kit-sec__title { margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.01em; color: var(--foreground); }
+.kit-sec__desc { margin: 0; max-width: 52%; text-align: right; font-size: 14px; line-height: 20px; color: var(--muted-foreground); text-wrap: pretty; }
+.kit-sec__cards { display: flex; flex-direction: column; gap: 24px; }
+@media (max-width: 640px) {
+  .kit-sec__head { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .kit-sec__desc { max-width: none; text-align: left; }
+}
+
+/* ---- the shell's build-in after the gate: the columns rise one after another ---- */
+/* THE NAV AND THE AGENT RISE ON A DESKTOP ONLY (2026-10-13): under the
+   shell's compact fold (1024) they are drawers parked off screen by a
+   transform, and the rise's `both` fill held its last frame's transform
+   over that, so a phone arrived with the agent drawer open over the page */
+@media (min-width: 1024px) {
+  .sg-boot .ws-col--nav { animation: bp-rise-in .5s var(--ease-back) both; animation-delay: 60ms; }
+  /* the agent column rides between the two (Bal, 2026-09-27: it had sat out the
+     arrival since it came back on 09-26; the rule was written while it was gone) */
+  .sg-boot .ws-col--sub { animation: bp-rise-in .5s var(--ease-back) both; animation-delay: 110ms; }
+}
+.sg-boot .ws-col--content { animation: bp-rise-in .5s var(--ease-back) both; animation-delay: 160ms; }
+@media (prefers-reduced-motion: reduce) { .sg-boot .ws-col--nav, .sg-boot .ws-col--sub, .sg-boot .ws-col--content { animation: none; } }
+
+/* ---- the dock's chat modal (SystemDock.tsx), the site's own seat (site-dock.css) ----
+   The panel runs EDGE TO EDGE like the chat column it is in the product, so the
+   modal body's form padding comes off; and it is ONE FIXED HEIGHT, not the
+   content's, because a chat that grew with every answer would move the whole
+   card each time Bal said something (the engine centres the modal on its
+   measured height). The height leaves room for the band and the engine's
+   viewport margin on a short laptop. */
+.launcher__mbody:has(.sg-dockchat) { padding: 0; gap: 0; }
+.sg-dockchat { display: flex; flex-direction: column; height: clamp(260px, calc(100dvh - 240px), 520px); }
+.sg-dockchat > * { flex: 1; min-height: 0; }
+
+/* ---- the Unlock checkout in the launcher's modal (checkout.tsx) ----
+   Stripe's embedded form is tall; the slot is one fixed height that scrolls,
+   for the same reason the chat is (the engine centres the modal on its
+   measured height, and a card that grew as the form loaded would jump). The
+   modal body's own padding stays: Stripe's form carries no chrome of its own
+   and reads best inset from the card's edges. */
+.sg-checkout { display: flex; flex-direction: column; min-height: 120px; }
+.sg-checkout__mount { flex: 1; min-height: 0; max-height: clamp(360px, calc(100dvh - 300px), 640px); overflow-y: auto; }
+.sg-checkout[data-status="loading"] .sg-checkout__mount,
+.sg-checkout[data-status="error"] .sg-checkout__mount { display: none; }
+.sg-checkout__note {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 28px 16px; text-align: center;
+  font-size: 14px; line-height: 1.5; color: var(--muted-foreground);
+}
+
+/* ---- the Welcome page's three doodles: ONE grey for every fill ----
+   The three files carry their own baked fill alphas (the rocket's body at 1,
+   the clipboard's at .16, the sheet's at 0), and the shared seat
+   (kit.css .bp-analyzing__rocket) colours the fill without restating the
+   alpha, so the rocket read dark beside the other two (Bal, 2026-09-25). Here
+   every filled shape is the same 16% of the ink; a shape the artist left
+   unfilled (alpha 0) stays unfilled. Scoped to this page: the demo's own
+   rocket keeps its face. */
+.sg-welcome .bp-analyzing__rocket .secondary:not([fill-opacity="0"]) { fill-opacity: 0.16; }
+
+/* ============================================================================
+   THE WELCOME BLOCKS' HOVER: the website header's grammar, at card size
+   (web.css, the nav-link pop). Bal, 2026-09-25: "increase the gap between the
+   illustration, the headline, and the subline... the entire card gets a little
+   bit bigger... increase the size of the illustration by 16%... the other two
+   buttons move a little bit to react to it, like the hover effects in the
+   header of the website."
+
+   Every move is `scale` / `translate`, never a gap or a padding: a real layout
+   change would grow the grid row and re-centre the whole page around it, so
+   the headline above would jump. The block pops to 1.04; the drawing scales
+   to 1.16 of its resting size on the page and lifts 6px, the line under the label settles 4px, which reads as the
+   gaps opening; and the two neighbours slide 12px away (the one before moves
+   back, the one after moves out). IN IS BOUNCY, OUT IS QUICK AND FLAT: the
+   overshoot curve rides the :hover state and a plain .16s ease is the base,
+   the house build-in / build-out pairing.
+
+   The neighbours only move when the three stand in a row (the page's own
+   container query); stacked on a narrow pane they would slide sideways for
+   nothing. Pointer devices only, and nothing at all under reduced motion.
+   ========================================================================== */
+.sg-welcome { --pop: cubic-bezier(.34, 1.56, .64, 1); }
+.sg-welcome .sg-next { transform-origin: center; transition: background-color .22s ease, scale .16s ease, translate .16s ease; }
+.sg-welcome .sg-next__art,
+.sg-welcome .sg-next__desc { transition: scale .16s ease, translate .16s ease; }
+@media (hover: hover) {
+  .sg-welcome .sg-next:hover {
+    scale: 1.04;
+    transition: background-color .22s ease, scale .3s var(--pop), translate .3s var(--pop);
+  }
+  /* 1.115 on the drawing, on top of the block's 1.04, is 1.16 on the page:
+     the 16% Bal asked for, measured as such rather than compounded to 20% */
+  .sg-welcome .sg-next:hover .sg-next__art { scale: 1.115; translate: 0 -6px; transition: scale .3s var(--pop), translate .3s var(--pop); }
+  .sg-welcome .sg-next:hover .sg-next__desc { translate: 0 4px; transition: translate .3s var(--pop); }
+  @container (min-width: 720px) {
+    .sg-welcome .sg-next:hover ~ .sg-next { translate: 12px 0; transition: translate .3s var(--pop); }
+    .sg-welcome .sg-next:has(~ .sg-next:hover) { translate: -12px 0; transition: translate .3s var(--pop); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-welcome .sg-next, .sg-welcome .sg-next__art, .sg-welcome .sg-next__desc { scale: none !important; translate: none !important; transition: none; }
+}
+
+/* PREV / NEXT in the canvas's strip (map/world.tsx SectionPager, 2026-10-14):
+   the pair sits between the note tool and the zoom, each behind a divider */
+.sg-strip .map-board__pager { display: inline-flex; align-items: center; gap: 6px; }

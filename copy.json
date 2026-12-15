@@ -1,0 +1,22 @@
+{
+  "target": "The OnboardingLoop Design System",
+  "version": "2026-12-15-66c98c7",
+  "date": "2026-12-15",
+  "source": {
+    "commit": "66c98c7c5142529070a634f5732904b2e0ebd110"
+  },
+  "files": 170,
+  "generated": [
+    ".gitignore",
+    "LICENSE.md",
+    "README.md",
+    "components/product/conversation.tsx",
+    "components/product/doodle.tsx",
+    "package.json",
+    "styleguide/index.html",
+    "styleguide/src/client-records/index.ts",
+    "styleguide/src/demo.css",
+    "styleguide/src/presets/index.ts",
+    "vite.config.ts"
+  ]
+}

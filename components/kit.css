@@ -1,0 +1,1678 @@
+/* ============================================================
+   The Onboarding Loop System — components/kit.css
+   The handful of rules Tailwind utilities can't express for the
+   ported Blueprint components: icon draw-in + hover-loop keyframes,
+   and the reveal-icon path draw. Imported by theme.css so both the
+   library bundle and the styleguide pick it up. Class names keep the
+   kit's `bp-` prefix to stay recognizable and avoid utility clashes.
+   ============================================================ */
+
+/* ---- The GLOBAL scrollbar: the one scrollbar the whole product uses, applied to
+   every element so ANY scroll container inherits it. A 2px very-light thumb (an 8px
+   track with a 3px transparent border → 2px visible), transparent at rest, revealed
+   ONLY while that element is actively scrolling — installScrollReveal() (called at
+   each entry) toggles .is-scrolling on the live scroller for ~700ms. A surface that
+   wants no scrollbar still wins with a more specific rule (e.g. the launcher / chat
+   inputs set width:0). `.scroll-thin` remains an explicit opt-in marker but needs no
+   rules of its own now that the treatment is global.
+
+   NOTE: we deliberately DON'T set the standard `scrollbar-width` / `scrollbar-color`.
+   In Chrome, setting either one makes the browser IGNORE all ::-webkit-scrollbar
+   pseudo-element styling and fall back to its own (wider) "thin" bar — which is why
+   the 2px bar wasn't showing. Chrome is the target (squircles), so we style purely
+   via ::-webkit-scrollbar to get an exact 2px thumb.
+
+   NOT the DOCUMENT scroller, though — hence `:not(html, body)`. Styling a
+   scroller's ::-webkit-scrollbar at all opts it out of the platform's OVERLAY
+   scrollbars, so the bar starts taking real layout width. On the root that means
+   the whole page lays out 8px narrower than the window: flush on the left, an 8px
+   dead strip down the right, on every page and every site built on this kit. The
+   page's own bar belongs to the browser; this treatment is for the panels, lists
+   and chats INSIDE the product, which are exactly the elements this now matches.
+
+   (`:not(html, body)` also raises the specificity from 0,0,0 to 0,0,1 — still
+   under the 0,1,0 class rules below that opt individual surfaces out.) ---- */
+:not(html, body)::-webkit-scrollbar { width: 8px; height: 8px; }
+:not(html, body)::-webkit-scrollbar-track { background: transparent; }
+:not(html, body)::-webkit-scrollbar-thumb {
+  background-color: transparent; border-radius: 999px;
+  border: 3px solid transparent; background-clip: padding-box;   /* 8 - 2*3 = 2px visible thumb */
+  transition: background-color 0.25s ease;
+}
+/* revealed only while scrolling — the thumb is the same gray as the card borders /
+   dividers (--border), so it reads as part of the same hairline family, not darker.
+
+   `--scrollbar-thumb` is the OVERRIDE SEAT, and it exists because --border is drawn
+   for light panels: on a dark surface the same hairline all but disappears (found on
+   [client]'s booking modal, whose card goes dark over a dark band). A dark surface
+   sets the token once on itself and every scroller inside it follows, rather than
+   each one growing its own ::-webkit-scrollbar rule. */
+.is-scrolling::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb, var(--border));
+}
+/* opt OUT of the global 8px gutter: a floating popup (select / dropdown menu)
+   whose rows must fill it edge-to-edge — the invisible track otherwise reads as
+   extra right padding and cuts full-width dividers short. Still scrollable. */
+.scroll-none::-webkit-scrollbar { width: 0; height: 0; }
+
+/* ---- Cursor affordance: every interactive control shows the pointer hand on
+   hover, so "clickable" reads consistently across the system. Native <button>s and
+   role=button spans default to the arrow otherwise. Unlayered on purpose, so it
+   wins over Tailwind's cursor-* utilities on menu rows; disabled controls are
+   excluded (they keep the default arrow). Draggable content cards are plain divs
+   with their own cursor-grab, so they're never matched here.
+   THE ONE BUTTON EXCEPTION is `.ol-drag`, the house drag knob
+   (components/web/DragHandle.tsx): it IS a <button>, so it was caught here and
+   showed the pointer hand even though its own rule asks for ew-resize — a
+   scrub handle that reads as "click me" is the wrong affordance. Excluded by
+   name rather than by raising its specificity, so the intent stays readable
+   (2026-08-26; the ew-resize had never actually applied). The same goes for
+   any button marked `data-drag-source`, one you drag from rather than click
+   (the map's sticky-note tool, 2026-10-12). ---- */
+button:not(:disabled):not([disabled]):not([aria-disabled="true"]):not(.ol-drag):not([data-drag-source]),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]),
+[role="switch"]:not([aria-disabled="true"]),
+[role="menuitem"], [role="menuitemcheckbox"], [role="option"],
+summary {
+  cursor: pointer;
+}
+
+/* ---- sized inline icon box (svg inherits currentColor) ---- */
+.bp-ico { display: inline-grid; place-items: center; color: inherit; flex: none; }
+.bp-ico svg { width: 100%; height: 100%; display: block; }
+
+/* ---- draw-in: the icon strokes itself in (paths need pathLength=1) ---- */
+.bp-ico-draw path {
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0.03s;
+}
+.bp-ico-draw path:nth-of-type(2) { transition-delay: 0.06s; }
+.bp-ico-draw path:nth-of-type(3) { transition-delay: 0.11s; }
+.bp-ico-host:hover .bp-ico-draw path,
+.bp-ico-draw.is-drawn path { stroke-dashoffset: 0; }
+
+/* ---- hover loops, matched to the icon (spin stays linear) ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .bp-ico-host:hover .bp-ico-nudge, .bp-ico-nudge.is-anim { animation: bp-ico-nudge 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.26s infinite; }
+  .bp-ico-host:hover .bp-ico-pulse, .bp-ico-pulse.is-anim { animation: bp-ico-pulse 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.26s infinite; }
+  .bp-ico-host:hover .bp-ico-bob,   .bp-ico-bob.is-anim   { animation: bp-ico-bob   0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.26s infinite; }
+  .bp-ico-host:hover .bp-ico-spin,  .bp-ico-spin.is-anim  { animation: bp-ico-spin 1.4s linear 0.26s infinite; }
+  .bp-ico-host:hover .bp-ico-fly,   .bp-ico-fly.is-anim   { animation: bp-ico-fly  0.75s cubic-bezier(0.34, 1.56, 0.64, 1) 0.26s infinite; }
+  .bp-ico-host:hover .bp-ico-pop,   .bp-ico-pop.is-anim   { animation: bp-ico-pop  0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+}
+@keyframes bp-ico-nudge { 0% { transform: translateX(0); } 50% { transform: translateX(3px); } 100% { transform: translateX(0); } }
+@keyframes bp-ico-pulse { 0% { transform: scale(1); } 50% { transform: scale(1.16); } 100% { transform: scale(1); } }
+@keyframes bp-ico-bob   { 0% { transform: translateY(0); } 50% { transform: translateY(2.5px); } 100% { transform: translateY(0); } }
+@keyframes bp-ico-spin  { to { transform: rotate(360deg); } }
+@keyframes bp-ico-fly   { 0% { transform: translate(0, 0) rotate(0deg) scale(1); } 50% { transform: translate(4px, -2px) rotate(24deg) scale(1.12); } 100% { transform: translate(0, 0) rotate(0deg) scale(1); } }
+@keyframes bp-ico-pop   { 0% { transform: scale(1); } 45% { transform: scale(1.28); } 100% { transform: scale(1); } }
+
+/* ---- nav / menu row icon: tip left ~30deg on hover, fall back with a bounce ----
+   Applies on host :hover (mouse) AND [data-highlighted] (base-ui menu keyboard nav). */
+@keyframes bp-navicon-tip {
+  0%   { transform: rotate(0deg); }
+  18%  { transform: rotate(-30deg); }
+  42%  { transform: rotate(-30deg); }
+  66%  { transform: rotate(9deg); }
+  80%  { transform: rotate(-4deg); }
+  91%  { transform: rotate(2deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bp-navicon-host:hover .bp-navicon,
+  .bp-navicon-host[data-highlighted] .bp-navicon { animation: bp-navicon-tip 0.8s ease-in-out 1; }
+}
+.bp-navicon { transform-origin: 50% 80%; }
+
+/* ---- icon-only button (close / expand-collapse): tertiary chrome, a LIGHT icon
+   (control-family grey, darkens on hover) that animates on hover — the X rotates a
+   quarter turn, the double chevron pulses toward its side twice (its two chevrons
+   sit a touch apart). NOTE: <Icon> puts its class on the <svg> itself, so these
+   target .bp-icon-btn__ic directly (it IS the svg), not a child svg. ---- */
+.bp-icon-btn__ic { color: var(--ctl-icon); transition: color 0.15s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.bp-icon-btn:hover .bp-icon-btn__ic { color: var(--ctl-icon-on); }
+.bp-icon-btn[data-motion="rotate"]:hover .bp-icon-btn__ic { transform: rotate(90deg); }
+.bp-icon-btn[data-motion^="arrow"] .bp-icon-btn__ic path:first-child { transform: translateX(-2px); }
+.bp-icon-btn[data-motion^="arrow"] .bp-icon-btn__ic path:last-child { transform: translateX(2px); }
+@media (prefers-reduced-motion: no-preference) {
+  .bp-icon-btn[data-motion="arrow-left"]:hover .bp-icon-btn__ic { animation: bp-arrow-l 0.42s ease-in-out 2; }
+  .bp-icon-btn[data-motion="arrow-right"]:hover .bp-icon-btn__ic { animation: bp-arrow-r 0.42s ease-in-out 2; }
+}
+/* on a FILLED band (the modal's brand hero header) the button inverts: the same
+   quiet chrome drawn in the band's foreground: icon at 64%, full on hover, the
+   hover outline / press fill as light mixes, so it reads exactly as it does on
+   a light surface, only reversed */
+.bp-icon-btn--inverse .bp-icon-btn__ic { color: color-mix(in srgb, var(--background) 64%, transparent); }
+.bp-icon-btn--inverse:hover .bp-icon-btn__ic { color: var(--background); }
+.bp-icon-btn--inverse:hover { border-color: color-mix(in srgb, var(--background) 22%, transparent); }
+.bp-icon-btn--inverse:active { border-color: color-mix(in srgb, var(--background) 30%, transparent); background: color-mix(in srgb, var(--background) 12%, transparent); }
+@keyframes bp-arrow-l { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-3px); } }
+@keyframes bp-arrow-r { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+
+/* ---- dropdown trigger chevron: bobs DOWN twice on hover while the menu is closed ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .bp-chev-host:not([data-popup-open]):hover .bp-chev { animation: bp-ico-bob 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 2; }
+}
+
+/* ---- reveal-icon button: the trailing/leading icon draws itself in as the
+   button widens to show it (paths need pathLength=1) ---- */
+.bp-reveal-ico path {
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0.03s;
+}
+.bp-reveal-ico path:nth-of-type(2) { transition-delay: 0.06s; }
+.bp-reveal-ico path:nth-of-type(3) { transition-delay: 0.11s; }
+
+/* ★ AN OPEN SLOT IS A DRAWN SLOT (Bal, 2026-08-31: "in the mobile version they
+   don't show anything, they're blank because the icon only shows on hover").
+
+   There are two switches here and they were wired to different things. The SLOT
+   opens on four occasions — hover, `--always`, a touch device, an icon-only
+   button — and the INK was released on exactly one of them, `:hover`. So every
+   seat that pins the slot open without a pointer got the box and not the glyph:
+   `stroke-dashoffset` still at 1 means the whole stroke is offset out of its own
+   dash, and all that paints is the round line-caps. Measured on the Fit Check's
+   report header at 393px: two 44x32 buttons, labels hidden for room, each
+   holding an 18px slot with two black dots in it.
+
+   The draw is now listed against every one of those occasions, so opening a slot
+   and drawing what is in it cannot come apart again. Anything that opens a slot
+   in future belongs in this list too. */
+.group\/button:hover .bp-reveal-ico path,
+.group\/button[data-hot] .bp-reveal-ico path,
+.bp-reveal-slot--always .bp-reveal-ico path,
+.bp-reveal-only .bp-reveal-ico path { stroke-dashoffset: 0; }
+/* `[data-hot]` (2026-09-13) is a SCRIPTED hover: a loop's hand resting on the
+   button ([client].com/product's Analyze), which has no real pointer to give it
+   :hover. It is listed against the slot and the ink alike, per the note above. */
+
+/* reveal-icon slot: collapsed to 0 width until the button is hovered, then
+   slides in with a spring. Trailing (default) slides right; leading slides left.
+
+   ★ THE SLOT IS THE GLYPH'S BOX PLUS TWO, AND IT LEANS INTO THE PADDING
+   (Bal, 2026-10-06: "on hover there's more of a gap on the left than on the
+   right" of a secondary). Two facts about a Tabler glyph: its box is 16, 18
+   or 24 by the button's size (icon.tsx ICON.base / md / xl), and its INK stops
+   three to five px short of the box on each side. A reader sees the air
+   between the button's edge and the ink, not the box, so a slot that seats
+   the box at the padding line seats the ink a few px inside it. Measured on
+   a 48px secondary: 28.5 from the edge to the ink on the glyph's side, 23.5
+   to the label on the other. `--out` pulls the slot's OUTER edge into the
+   padding by that much, on either side, so edge-to-ink equals edge-to-text
+   within a px. And the slot is sized per button size now: it was 20 for
+   every size but sm, so the 24px glyph of a lg button overflowed it toward
+   the label, which on a TRAILING glyph (a primary) happened to hide the same
+   air, and that is why primaries read right and secondaries did not. */
+.bp-reveal-slot {
+  --slot: 20px; --out: -4px;
+  flex: none; width: 0; opacity: 0; overflow: hidden;
+  display: grid; place-items: center;
+  transition: width 0.2s cubic-bezier(0.68, -0.55, 0.27, 1.55),
+              margin 0.2s cubic-bezier(0.68, -0.55, 0.27, 1.55),
+              opacity 0.14s ease;
+}
+.bp-reveal-slot--xs { --slot: 16px; --out: -3px; }
+.bp-reveal-slot--sm { --slot: 18px; }
+.bp-reveal-slot--lg { --slot: 26px; --out: -5px; }
+.group\/button:hover .bp-reveal-slot,
+.group\/button[data-hot] .bp-reveal-slot,
+.bp-reveal-slot--always { width: var(--slot); opacity: 1; }
+.group\/button:hover .bp-reveal-slot--trail,
+.group\/button[data-hot] .bp-reveal-slot--trail,
+.bp-reveal-slot--always.bp-reveal-slot--trail { margin-left: 6px; margin-right: var(--out); }
+.group\/button:hover .bp-reveal-slot--lead,
+.group\/button[data-hot] .bp-reveal-slot--lead,
+.bp-reveal-slot--always.bp-reveal-slot--lead { margin-right: 6px; margin-left: var(--out); }
+
+/* ★ ICON-ONLY: THE GLYPH IS THE BUTTON (Bal, 2026-08-31, as a standing rule for
+   every button we make: "when that button is in icon-only mode, that icon should
+   just be there by default instead of drawing").
+
+   A reveal slot is a flourish while there are WORDS to reveal it beside. Take
+   the label away — for room on a phone, or because the seat only ever wanted the
+   glyph — and the reveal has nothing left to be the second half of: hovering to
+   find out what an unlabelled button does is the puzzle the label was there to
+   prevent, and on a touch screen there is no hovering to do it with.
+
+   So `.bp-reveal-only` pins the slot open, draws the ink (see the rule above),
+   and drops the reveal margin, which existed to gap the glyph off a label that
+   is no longer there.
+
+   It reads as a class on the BUTTON or on any ancestor, so a row of them can be
+   switched together. `--always` is the neighbouring, different thing: a button
+   that shows its glyph at rest AND keeps its words, so it keeps the gap. */
+.bp-reveal-only .bp-reveal-slot { width: var(--slot); opacity: 1; margin: 0; }
+
+/* ★ A DEVICE THAT CANNOT HOVER GETS THE LEADING GLYPH (2026-08-31). On a touch
+   screen `:hover` either never fires or sticks after a tap, so a slot that only
+   opens under a pointer never opens at all — and that matters differently for
+   the two placements:
+
+     --lead   the glyph is what the button DOES (a link, a download). It is the
+              half of "Copy link" that survives when the label is dropped for
+              room, so it cannot be pointer-only.
+     --trail  the CTA's arrow, which says "and then you go somewhere". The words
+              already say that; the arrow is the flourish of revealing it. On a
+              phone there is nothing to reveal, so it stays shut and the button
+              keeps the width the mobile layouts were measured against.
+
+   That asymmetry is the rule, not an oversight: opening every slot here widens
+   every primary on the site by 24px on a handset. */
+@media (hover: none) {
+  .bp-reveal-slot--lead { width: var(--slot); opacity: 1; margin-right: 6px; margin-left: var(--out); }
+  /* and the ink with it — the whole point is that the glyph is legible without a
+     pointer, and an opened slot with an undrawn glyph is a blank box. This is
+     the half that was missing when the rule was first written. */
+  .bp-reveal-slot--lead .bp-reveal-ico path { stroke-dashoffset: 0; }
+}
+
+/* reveal-label: an icon-only button that grows a label on the LEFT of the icon
+   on hover (e.g. a Send button). Padding + the label's max-width animate; width
+   snaps to auto. Ease-out so the button never momentarily shrinks under the cursor. */
+.bp-reveal-label {
+  gap: 0; padding: 0; width: 34px; overflow: hidden;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease,
+              box-shadow 0.16s ease, transform 0.1s ease,
+              padding 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bp-reveal-label__txt {
+  max-width: 0; opacity: 0; white-space: nowrap; overflow: hidden;
+  transition: max-width 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, margin 0.2s ease;
+}
+/* ★ A POINTER'S HOVER ONLY (2026-09-18). On a touch screen the browser applies
+   :hover in the instant between the finger lifting and the click it produces,
+   and `width: auto` snaps the button to its bare icon (the label is still at
+   max-width 0) for that first frame. The click is then hit-tested against a
+   20px button with the finger off its left side, so a tap on Send landed on the
+   composer behind it and did nothing (measured on the site dock at 390px). A
+   phone has nothing to reveal anyway, the same reasoning as the reveal slots
+   above. `.is-hover` is a host's own, deliberate trigger and stays unguarded. */
+/* ★ NEVER NARROWER THAN AT REST (2026-09-18). `width: auto` snaps at once while
+   the padding and the label ease in, so for the first frames the button is its
+   bare icon, 14px or more narrower than it rests. A cursor near the edge that
+   gives up then falls off, the hover drops, the button springs back under it,
+   and it flickers (measured on the Send buttons once their plane moved to the
+   right). The rest width is the floor; each seat that rests wider says so. */
+.bp-reveal-label.is-hover { width: auto; min-width: 34px; padding: 0 14px; }
+.bp-reveal-label.is-hover .bp-reveal-label__txt { max-width: 160px; opacity: 1; margin-right: 6px; }
+/* …and the mirrored case: every non-primary button keeps its glyph on the LEFT
+   (ICON_SIDE in button.tsx), so the label grows to the RIGHT of it instead. */
+.bp-reveal-label--lead.is-hover .bp-reveal-label__txt { margin-right: 0; margin-left: 6px; }
+@media (hover: hover) {
+  .bp-reveal-label:hover { width: auto; min-width: 34px; padding: 0 14px; }
+  .bp-reveal-label:hover .bp-reveal-label__txt { max-width: 160px; opacity: 1; margin-right: 6px; }
+  .bp-reveal-label--lead:hover .bp-reveal-label__txt { margin-right: 0; margin-left: 6px; }
+}
+
+/* ============================================================ DOODLE COLOUR
+   THE ONE RULE FOR EVERY HOUSE DRAWING (2026-10-07). Every <DoodleLottie> root
+   wears `.bp-doodle` (doodle.tsx), so a seat never writes `.primary` /
+   `.secondary` rules of its own again; it sets its size and, on a coloured
+   band, adds `bp-doodle--on-color`. Written with :where() so it never outranks
+   a seat that genuinely has to differ (the launcher's hero band).
+
+     plain surface   ink outline at the ARTWORK'S OWN stroke widths (the main
+                     lines ~3.45, the fine `.finesse` lines ~1.4: pinning them
+                     to one width flattened the drawing), the BRAND fill at 80%
+                     when the brand is a COLOUR, at 50% when it is the neutral
+                     grey (below)
+     coloured band   the band's foreground: outline at 80%, fill at 20%
+
+   ★ THE FILL KNOWS WHETHER THE BRAND IS A COLOUR (Bal, 2026-10-08). At 80% a
+   blue, a green or a terracotta reads as a painted shape with the ink lines
+   over it; the neutral brand's near-black grey at 80% is a shape the lines
+   drown in (the check inside the workflow's disc disappeared). So the fill's
+   opacity is derived from the brand's own CHROMA, in the colour itself
+   (relative colour syntax, which tokens.css already relies on): no chroma,
+   the neutral's 50%; from `--bp-doodle-fill-knee` up, a colour's 80%; a
+   tinted grey lands between. It reads `--primary`, so the Customize picker,
+   a client build and dark mode (the lifted brand keeps its chroma, the
+   neutral's light ink has none) all land on the right number by themselves.
+   Two numbers, one place:
+
+     --bp-doodle-fill          a colour's fill opacity (0.8)
+     --bp-doodle-fill-neutral  the neutral brand's (0.5; 0.4 is one number away)
+
+   The opacity is RESTATED because the library bakes `o: 16` into every
+   `.secondary` shape as a presentation attribute, which multiplied an intended
+   80% down to 13%, the "very light green" (Bal, 2026-10-07). */
+:root {
+  --bp-doodle-fill: 0.8;
+  --bp-doodle-fill-neutral: 0.5;
+  /* the oklch chroma at which a brand counts as a colour (the neutral's is
+     ~0; the palest brand on the picker is well past 0.1) */
+  --bp-doodle-fill-knee: 0.05;
+}
+:where(.bp-doodle) {
+  color: var(--foreground);
+  /* the fill's alpha, written where `c` means the brand's chroma: inside the
+     relative colour below (a custom property is substituted as tokens, so the
+     channel keyword resolves there) */
+  --bp-doodle-fill-alpha: clamp(
+    var(--bp-doodle-fill-neutral),
+    var(--bp-doodle-fill-neutral) + c * (var(--bp-doodle-fill) - var(--bp-doodle-fill-neutral)) / var(--bp-doodle-fill-knee),
+    var(--bp-doodle-fill)
+  );
+  /* THE LINE WEIGHT IS THE ARTWORK'S OWN (main lines ~3.45, fine lines ~1.4,
+     in the file's 192-unit space), which is right at the page sizes (the
+     Welcome page's 76px seat, Bal). A seat that needs another weight sets it
+     on its own box, the way the two waiting seats do (the thinking mark and
+     the status ladder, chat.css / below): ONE width for every line, the
+     thinking bulb's, because at a small size a heavy main line crowds the fine
+     one beside it and "looks dirty" (Bal, 2026-10-07, after a pass that set a
+     heavier weight per seat). */
+}
+:where(.bp-doodle) svg { display: block; width: 100%; height: 100%; }
+:where(.bp-doodle) .primary { stroke: currentColor; }
+:where(.bp-doodle) .secondary {
+  fill: oklch(from var(--primary) l c h / var(--bp-doodle-fill-alpha));
+  stroke: oklch(from var(--primary) l c h / var(--bp-doodle-fill-alpha));
+  fill-opacity: 1; stroke-opacity: 1;
+}
+:where(.bp-doodle--on-color, [data-bar="dark"] .bp-doodle) .primary { stroke: color-mix(in srgb, currentColor 80%, transparent); }
+:where(.bp-doodle--on-color, [data-bar="dark"] .bp-doodle) .secondary {
+  fill: color-mix(in srgb, currentColor 20%, transparent);
+  stroke: color-mix(in srgb, currentColor 20%, transparent);
+  fill-opacity: 1; stroke-opacity: 1;
+}
+
+/* ---- Analyzing rocket: the "working on it" mark centered in skeleton cards —
+   the DS rocket motif (doodle firework, launching) looping over a label. The
+   colours are the base rule's above; this is the seat's size. ---- */
+.bp-analyzing { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.bp-analyzing__rocket { width: 76px; height: 76px; }
+
+/* ============================================================ STATUS LADDER
+   (status-ladder.tsx) A column of statuses that happen one after another while
+   somebody waits: each is a doodle beside a line of words, bare on the surface
+   (no bubble, no fill, no border), and the steps are joined by a short rail
+   that draws itself down to the next one. The component runs the clock; this
+   is the shape. Born in the [client] portal's "finding you a real person" beat
+   (Bal, 2026-10-07), kept generic so any wait can wear it. */
+/* THE WAITING SEATS' LINE WEIGHT: the thinking bulb's 3 units at its old 43px
+   box, kept at the same weight on screen in the 34px box (3 × 43 / 34). The
+   thinking mark (chat.css) and the ladder's art read it. */
+:root { --doodle-stroke-wait: 3.8; }
+.bp-ladder { display: flex; flex-direction: column; align-items: flex-start; --ladder-art: 39px; --ladder-gap: 10px; }
+.bp-ladder__step {
+  display: flex; align-items: center; gap: var(--ladder-gap);
+  animation: bp-ladder-in 0.42s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) backwards;
+  transform-origin: top left;
+}
+/* THE NEWEST STEP IS THE ONE THAT MOVES, and it has to be seen to be (Bal,
+   2026-10-07). A step that has finished its loops LEAVES: the drawing scales
+   away (snappy, a build-out), its column closes, and the words slide left into
+   the place it stood and change to "Completed" (the first text rises out, the
+   second rises in). When every step is done there are no drawings left, just
+   three "Completed"s hanging on the rails. The live one is full size with its
+   own words. */
+.bp-ladder__art {
+  width: var(--ladder-art); height: var(--ladder-art); flex: none;
+  transform-origin: center;
+  transition:
+    transform 0.22s ease-in,
+    opacity 0.2s ease,
+    width 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.14s,
+    margin-right 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.14s;
+}
+/* the thinking bulb's line weight (3 units at its 43px box), every line alike,
+   kept at the same weight on screen in this box */
+.bp-ladder__art .primary { stroke-width: calc(3 * 43 / 39); }
+/* gone: scaled away, then its column closes so the words can slide over. The
+   height stays, so the row does not jump. */
+.bp-ladder__step[data-state="held"] .bp-ladder__art { transform: scale(0.5); opacity: 0; width: 0; margin-right: calc(var(--ladder-gap) * -1); }
+.bp-ladder__label { display: grid; font-size: 15px; line-height: 20px; color: var(--foreground); }
+.bp-ladder__text, .bp-ladder__done { grid-area: 1 / 1; white-space: nowrap; transition: opacity 0.3s ease, transform 0.3s ease; }
+.bp-ladder__done { opacity: 0; transform: translateY(7px); color: var(--muted-foreground); }
+.bp-ladder__step[data-state="held"] .bp-ladder__text { opacity: 0; transform: translateY(-7px); }
+.bp-ladder__step[data-state="held"] .bp-ladder__done { opacity: 1; transform: none; transition-delay: 0.16s; }
+/* the rail: ONE pixel of the brand, DASHED, on the art's centre line, drawn top
+   to bottom when its turn comes. There is one above every step, the first
+   included (Bal, 2026-10-07): the ladder hangs from what was said above it. */
+.bp-ladder__rail {
+  display: block; width: 1px; height: 14px; margin: 3px 0 3px calc(var(--ladder-art) / 2 - 0.5px);
+  background: repeating-linear-gradient(to bottom, var(--primary) 0 3px, transparent 3px 6px);
+  transform: scaleY(0); transform-origin: top;
+}
+.bp-ladder__rail[data-drawn] { animation: bp-ladder-draw 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes bp-ladder-in { 0% { opacity: 0; transform: scale(.7); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes bp-ladder-draw { to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .bp-ladder__step { animation: none; }
+  .bp-ladder__art, .bp-ladder__text, .bp-ladder__done { transition: none; }
+  .bp-ladder__rail { animation: none; transform: none; }
+}
+
+/* ---- a GHOST of an interface: the same layout, still and faded, under a
+   lockup that says why there is nothing in it yet (a store whose snippet is
+   not in). No shimmer, no marks, no pointer: it indicates, it does not wait. */
+.bp-ghost { position: relative; opacity: 0.55; pointer-events: none; user-select: none;
+  mask-image: linear-gradient(to bottom, black 0%, black 30%, transparent 92%); }
+.bp-ghost .bp-skel, .bp-ghost .bp-wait-spark__bar, .bp-ghost .bp-wait-draw, .bp-ghost .bp-wait-take, .bp-ghost .bp-wait-cols__bar { animation: none; }
+.bp-ghost .bp-wait-take { opacity: 0; }
+.bp-ghost .bp-wait-take:first-of-type { opacity: 1; }
+
+/* ============================================================ SKELETON
+   What a page wears while its numbers are on their way (skeleton.tsx). ONE
+   block primitive (.bp-skel, moved here from the demo's .dz-skel on
+   2026-10-07 when the [client] portal's waiting pages became its fourth
+   consumer), and the motion that says a waiting page is at work: a spark whose
+   bars keep rising, a chart whose lines keep drawing themselves, columns that
+   keep settling, and the rocket in its disc over the panel.
+
+   The block and the light are mixed from the FOREGROUND, not from --fill: in
+   the [client] dress --fill and --canvas come out the same grey and the shimmer
+   could not be seen to move (the Shopify prototype found this first). */
+.bp-skel {
+  display: block; flex: none; max-width: 100%;
+  min-height: 10px;
+  border-radius: 8px; corner-shape: superellipse(1.5);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--foreground) 8%, transparent) 30%,
+    color-mix(in srgb, var(--foreground) 3%, transparent) 50%,
+    color-mix(in srgb, var(--foreground) 8%, transparent) 70%
+  );
+  background-size: 220% 100%;
+  animation: bp-shimmer 1.25s ease-in-out infinite;
+  /* its place in the wave: the light goes from block to block, and the delay
+     is set back by whole rounds so no block waits unlit for its turn */
+  animation-delay: calc(var(--skel-wave, 0) * 90ms - 5s);
+}
+.bp-skel--round { border-radius: 999px; corner-shape: round; }
+@keyframes bp-shimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+/* a line of words that is not there yet keeps the line's own height */
+.bp-skel-line { display: flex; align-items: center; min-width: 0; }
+
+/* what is DRAWN rather than filled (a line, a bar) is one step darker */
+.bp-wait-spark { color: color-mix(in srgb, var(--foreground) 18%, transparent); }
+.bp-wait-spark__bar {
+  background: currentColor;
+  transform-origin: 50% 100%;
+  animation: bp-skel-rise 1.7s ease-in-out infinite alternate;
+  animation-delay: calc(var(--skel-wave, 0) * 110ms - 6.8s);
+}
+@keyframes bp-skel-rise { from { transform: scaleY(0.36); } to { transform: scaleY(1); } }
+.bp-wait-draw {
+  animation: bp-skel-draw 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation-delay: calc(var(--skel-wave, 0) * 260ms - 5.6s);
+}
+@keyframes bp-skel-draw {
+  0% { clip-path: inset(-8px 100% -8px -8px); opacity: 1; }
+  62%, 84% { clip-path: inset(-8px -8px -8px -8px); opacity: 1; }
+  100% { clip-path: inset(-8px -8px -8px -8px); opacity: 0; }
+}
+
+/* the trend chart, waiting: ticks, grid, days, and three shapes taking turns */
+.bp-wait-chart { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bp-wait-chart__body { display: flex; gap: 10px; min-width: 0; }
+.bp-wait-chart__ticks { display: flex; flex: none; width: 30px; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+.bp-wait-chart__ticks span, .bp-wait-chart__days span { display: flex; justify-content: flex-end; }
+.bp-wait-chart__ticks .bp-skel, .bp-wait-chart__days .bp-skel { max-width: none; }
+.bp-wait-chart__plot { position: relative; min-width: 0; flex: 1; }
+.bp-wait-chart__plot svg { display: block; }
+.bp-wait-chart__grid { stroke: color-mix(in srgb, var(--foreground) 8%, transparent); stroke-width: 1; }
+.bp-wait-chart__days { position: relative; height: 14px; margin-left: 40px; }
+.bp-wait-chart__days span { position: absolute; top: 3px; }
+.bp-wait-take {
+  animation: bp-skel-take 9s linear infinite both;
+  animation-delay: calc(var(--skel-take, 0) * 3s);
+}
+.bp-wait-take__line { stroke: color-mix(in srgb, var(--foreground) 26%, transparent); }
+.bp-wait-take__line[data-second] { stroke: color-mix(in srgb, var(--foreground) 14%, transparent); }
+.bp-wait-take__area { fill: color-mix(in srgb, var(--foreground) 5%, transparent); }
+@keyframes bp-skel-take {
+  0% { clip-path: inset(-8px 100% -8px -8px); opacity: 1; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  26%, 32% { clip-path: inset(-8px -8px -8px -8px); opacity: 1; }
+  39%, 100% { clip-path: inset(-8px -8px -8px -8px); opacity: 0; }
+}
+
+/* columns, waiting: each keeps rising and settling in its turn */
+.bp-wait-cols { display: flex; align-items: stretch; gap: 18px; padding: 8px 4px 0; }
+.bp-wait-cols__col { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; }
+.bp-wait-cols__bar {
+  display: block; width: 100%; max-width: 96px;
+  border-radius: 8px 8px 0 0; corner-shape: superellipse(1.5);
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  transform-origin: 50% 100%;
+  animation: bp-skel-rise 1.9s ease-in-out infinite alternate;
+  animation-delay: calc(var(--skel-wave, 0) * 180ms - 7.6s);
+}
+
+/* THE MARK: the rocket in its disc, over the panel's stand-ins (Collecting) */
+.bp-waits { position: relative; }
+.bp-collecting { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
+.bp-collecting__seat { position: relative; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+/* the stand-ins fade out behind the seat, so it is read on the surface */
+.bp-collecting__seat::before {
+  content: ""; position: absolute; inset: -44px -96px; z-index: -1;
+  background: radial-gradient(closest-side, var(--card) 46%, transparent);
+}
+.bp-collecting__disc {
+  position: relative; display: grid; place-items: center;
+  width: 104px; height: 104px;
+  border-radius: 50%; corner-shape: round;
+  background: var(--card);
+  box-shadow: var(--shadow-pop);
+}
+/* a ring leaves the disc and fades, as it does on the live pip */
+.bp-collecting__disc::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: round; pointer-events: none;
+  animation: bp-collecting-halo 2.2s ease-out infinite;
+}
+@keyframes bp-collecting-halo {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 36%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 20px color-mix(in oklab, var(--primary) 0%, transparent); }
+}
+/* the ring that runs round it: a quarter of it the brand, always on its way */
+.bp-collecting__ring { position: absolute; inset: 0; width: 100%; height: 100%; animation: bp-collecting-spin 1.5s linear infinite; }
+.bp-collecting__ring circle { fill: none; stroke: color-mix(in srgb, var(--foreground) 10%, transparent); stroke-width: 3; }
+.bp-collecting__ring circle + circle { stroke: var(--primary); stroke-dasharray: 26 74; stroke-linecap: round; }
+@keyframes bp-collecting-spin { to { rotate: 360deg; } }
+.bp-collecting__rocket { width: 68px; height: 68px; }
+.bp-collecting__label { height: 30px; gap: 8px; padding: 0 12px 0 11px; font-weight: 600; box-shadow: var(--shadow-xs, 0 1px 2px rgba(10, 13, 18, 0.06)); }
+@media (prefers-reduced-motion: reduce) {
+  .bp-skel, .bp-wait-spark__bar, .bp-wait-draw, .bp-wait-take, .bp-wait-cols__bar,
+  .bp-collecting__disc::after, .bp-collecting__ring { animation: none; }
+  .bp-wait-take { opacity: 0; }
+  .bp-wait-take:first-of-type { opacity: 1; }
+}
+
+/* ---- SplitButton (components/base/split-button.tsx) ----
+   One pill, two presses: the inner corners square off so the two house
+   buttons meet as one control, and the seam is a hairline of the button's own
+   foreground, faint, so it is a division and not a border. */
+.bp-split { gap: 0; }
+/* ONE seam (2026-10-11): each half's own border used to meet the other's at
+   the join and the hairline sat between them, three lines where one was
+   meant. The halves now drop their inner borders, and the seam is the side's
+   hairline alone, faint; hovering a half changes only its fill. */
+.bp-split .bp-split__main { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
+.bp-split .bp-split__side {
+  border-top-left-radius: 0; border-bottom-left-radius: 0;
+  border-left-width: 0;
+  margin-left: 0;
+  box-shadow: inset 1px 0 0 color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* ---- Pager dots: the ONE pagination indicator (a multi-step modal, a
+   walkthrough coach, the Fit Check). Three states (components/product/pager-dots.tsx).
+   TO DO is the agent bubble's own pair — a light grey fill with a slightly
+   darker stroke — so the quiet end of the row belongs to the same family as the
+   quiet surface it usually sits under. DONE and CURRENT are both filled ink and
+   both 2px taller, because they are the same fact stated twice (behind you /
+   under you), and that shared height is what makes the filled run read as one
+   advancing bar instead of six separate marks (Bal, 2026-08-29).
+
+   One place to retune the whole thing: */
+.bp-pager {
+  /* Sized between the two tries: 6px read as specks, 10px read as a control
+     (Bal, 2026-08-29). 8 is the one. */
+  --pager-dot: 8px;    /* a to-do circle */
+  --pager-on: 10px;    /* a filled one: 1px taller top and bottom */
+  --pager-pill: 24px;  /* the current step, three dots wide */
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.bp-pager__dot {
+  display: block; box-sizing: border-box;
+  width: var(--pager-dot); height: var(--pager-dot);
+  border-radius: 999px; corner-shape: round;
+  /* A TO-DO DOT HAS TO READ ON THE CANVAS, NOT ONLY ON A CARD (Bal, 2026-08-30).
+     It used to wear the chat bubble's pair (--bp-bubble-bg / --bp-bubble-border),
+     which is the near-white canvas grey on a hairline: correct on a white modal
+     and invisible the moment the dots sit on a grey page, which is exactly where
+     the Fit Check puts them. One step darker on both — the quiet fill and the
+     crisp control edge — reads on white AND on the canvas, and inverts on its
+     own in dark mode because both tokens have dark values. */
+  background: var(--subtle);
+  border: 1px solid var(--edge);
+  transition:
+    width 0.28s var(--ease-emphasized, cubic-bezier(.4,0,.2,1)),
+    height 0.2s var(--ease-emphasized, cubic-bezier(.4,0,.2,1)),
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+/* the two filled states are one declaration: same ink, same height, and only
+   the width tells them apart */
+.bp-pager__dot.is-done,
+.bp-pager__dot.is-on {
+  height: var(--pager-on);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+/* ★ A DONE STEP IS A CIRCLE, SO IT NEEDS THE WIDTH TOO (Bal, 2026-08-30). The
+   two filled states shared a HEIGHT and only the width was meant to tell them
+   apart — but `is-done` never got a width of its own, so it kept the to-do
+   dot's 8px against the filled 10px height and drew an 8x10 EGG. */
+.bp-pager__dot.is-done { width: var(--pager-on); }
+.bp-pager__dot.is-on { width: var(--pager-pill); }
+/* the pill sits on a filled band (the modal's hero header) */
+.bp-pager--inverse .bp-pager__dot {
+  background: color-mix(in srgb, var(--background) 24%, transparent);
+  border-color: color-mix(in srgb, var(--background) 38%, transparent);
+}
+.bp-pager--inverse .bp-pager__dot.is-done,
+.bp-pager--inverse .bp-pager__dot.is-on {
+  background: var(--background);
+  border-color: var(--background);
+}
+
+/* ---- Step pane: a multi-step body (a modal stepper) never hard-cuts between
+   steps: the leaving step fades out quickly, then the arriving step's parts
+   build in as a stagger (the same rise-in the launcher uses). ---- */
+.bp-steppane { display: flex; flex-direction: column; gap: inherit; }
+.bp-steppane.is-out { animation: bp-step-out 0.14s ease both; }
+@keyframes bp-step-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px); } }
+.bp-steppane.is-in > * { animation: bp-rise-in var(--bp-dur-snap, .3s) var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) backwards; }
+.bp-steppane.is-in > *:nth-child(2) { animation-delay: 60ms; }
+.bp-steppane.is-in > *:nth-child(3) { animation-delay: 120ms; }
+.bp-steppane.is-in > *:nth-child(4) { animation-delay: 180ms; }
+.bp-steppane.is-in > *:nth-child(5) { animation-delay: 240ms; }
+.bp-steppane.is-in > *:nth-child(6) { animation-delay: 300ms; }
+.bp-steppane.is-in > *:nth-child(n+7) { animation-delay: 360ms; }
+@media (prefers-reduced-motion: reduce) {
+  .bp-steppane.is-out, .bp-steppane.is-in > * { animation: none; }
+  .bp-pager__dot { transition: none; }
+}
+.bp-analyzing__label { font-size: 13px; line-height: 16px; font-weight: 500; color: var(--muted-foreground); }
+
+/* ---- Setup beat (product/setup-beat.tsx): the drawing over a title and a
+   line, a hairline, the labelled bar. The air is the sign-up column's: 22
+   between the intro and the rule, the bar in a well with a field's air above
+   and below it. Every part arrives on its own, 70ms apart, on the house rise. ---- */
+.bp-setup { display: flex; flex-direction: column; gap: 22px; }
+.bp-setup__intro { padding-inline: 0; }
+.bp-setup__rule { margin: 0; border: 0; border-top: 1px solid var(--border); }
+.bp-setup__well { padding: 20px 0; }
+.bp-setup__bar { width: 100%; }
+.bp-setup .bp-chatintro__lottie,
+.bp-setup .bp-chatintro__title,
+.bp-setup .bp-chatintro__sub,
+.bp-setup__rule,
+.bp-setup__well { animation: bp-rise-in var(--bp-dur-snap, .3s) var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) both; }
+.bp-setup .bp-chatintro__title { animation-delay: 70ms; }
+.bp-setup .bp-chatintro__sub { animation-delay: 140ms; }
+.bp-setup__rule { animation-delay: 210ms; }
+.bp-setup__well { animation-delay: 280ms; }
+@media (prefers-reduced-motion: reduce) {
+  .bp-setup .bp-chatintro__lottie, .bp-setup .bp-chatintro__title, .bp-setup .bp-chatintro__sub, .bp-setup__rule, .bp-setup__well { animation: none; }
+}
+
+/* ---- Row kebab (product/row-menu.tsx): the three-dot menu in a sidebar
+   row's tail. Hidden until the row is hovered, visible while its menu is
+   open (the trigger wears [data-popup-open]), the control family's soft fill
+   under the pointer. Promoted from the demo's `.st-kebab` (2026-10-08). ---- */
+.bp-kebab {
+  flex: none; width: 24px; height: 22px;
+  display: grid; place-items: center;
+  border-radius: 7px; corner-shape: superellipse(1.5);
+  color: var(--ctl-icon, #a3a3a3); opacity: 0; cursor: pointer;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease, width 0.18s var(--ease-emphasized, cubic-bezier(.4,0,.2,1));
+}
+.bp-kebab svg { width: 16px; height: 16px; stroke-width: 2; }
+[data-slot="nav-item"]:hover .bp-kebab,
+.bp-kebab[data-popup-open] { opacity: 1; }
+.bp-kebab:hover, .bp-kebab[data-popup-open] { background: var(--fill); color: var(--foreground); }
+@media (prefers-reduced-motion: reduce) { .bp-kebab { transition: none; } }
+
+/* ---- Setup list: onboarding steps in an agent column (ported from [client]'s
+   .setup-list; promoted out of demo.css 2026-10-09, when the method's agent
+   column wanted the same steps as the demos'). The REAL <ChecklistItem> is
+   kept; this seat tunes it so the steps read like the nav rows around them:
+   smaller ring, nav-row padding + squircle, and the open step wearing the same
+   selected fill as a current nav item. A seat, not the component's own look. */
+.bp-setup-list { display: flex; flex-direction: column; gap: 2px; }
+.bp-setup-list [data-slot="checklist-item"] {
+  gap: 8px; padding: 8px 10px;
+  border-radius: var(--ctl-radius, 16px); corner-shape: superellipse(1.5);
+}
+/* hover only on a row that can be clicked (2026-10-12: the map's steps are not) */
+.bp-setup-list [data-slot="checklist-item"].cursor-pointer:hover { background: var(--fill); }
+.bp-setup-list [data-slot="checklist-item"]:is([data-state="open"], [data-state="running"]) {
+  padding-top: 10px; padding-bottom: 10px;
+  background: var(--fill); box-shadow: inset 0 0 0 1px var(--border);
+}
+/* the check ring drops from 28px to the 18px the nav icons run at. ONE knob:
+   the component scales its tick off --bp-check-disc, so the mark keeps the same
+   proportion it has everywhere else. (It used to pin the mask at 11px by hand,
+   which drew a tick half the size of every other circle-check on screen —
+   Bal, 2026-08-27.) */
+.bp-setup-list [data-slot="checklist-item"] { --bp-check-disc: 18px; }
+.bp-setup-list [data-slot="checklist-item"] > span:first-child { border-width: 1.75px; }
+/* labels match the weight of the nav buttons beside them (component ships 600) */
+.bp-setup-list [data-slot="checklist-item"] > span:last-child > span:first-child { font-weight: 500; }
+.bp-setup-list [data-slot="checklist-item"]:not([data-state="done"]) > span:last-child { padding-top: 0; }
+/* THE DESCRIPTION SITS CLOSER TO ITS TITLE (Bal, 2026-10-16: "In progress, in
+   the chat" stood further from the title above it than from the card's edge
+   below): box to box the two gaps were equal (10 and 10), but the title's
+   20px line box and the description's 18px one each carry leading, so the
+   eye read 16 above against 13 below. 4px back brings the words even. */
+.bp-setup-list [data-slot="checklist-item"]:is([data-state="open"], [data-state="running"]) > span:last-child > span:nth-child(2) { margin-top: -4px; }
+.bp-setup-list [data-slot="checklist-item"]:is([data-state="open"], [data-state="running"]) > span:first-child { margin-top: 1px; }
+
+/* ---- Proof carousel (product/proof-carousel.tsx): customers one after
+   another on a page's proof half. Top to bottom: a mark that stays (the
+   head), the customer's brand, one sentence of their words at a headline's
+   size, their face, their name and title, the dots. The group centres in
+   whatever height the host gives it (a half of a fixed stage is the window's
+   height). THE AIR: the head to the sentence and the title to the dots are
+   the same 40; the sentence sits closer over the face (20). ---- */
+.bp-proof {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  padding: 64px clamp(24px, 3vw, 56px);
+  text-align: center;
+}
+/* the stage is the host's full width and the slide centres in it: a
+   shrink-wrapped wrapper would take the sentence's unbroken width and sit the
+   slide at its left edge */
+.bp-proof__stage { width: 100%; }
+.bp-proof__slide { width: min(608px, 100%); margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+/* the three panes that swap with the customer (named with the block in front:
+   the pane's own one-class rule sets its direction and gap) */
+.bp-proof .bp-proof__brand,
+.bp-proof .bp-proof__words,
+.bp-proof .bp-proof__person { width: 100%; align-items: center; }
+.bp-proof .bp-proof__person { gap: 20px; }
+.bp-proof__lockup { display: inline-flex; align-items: center; gap: 10px; }
+.bp-proof__logo { display: block; height: 28px; width: auto; user-select: none; }
+/* a mark-only file takes the brand's name beside it */
+.bp-proof__brandname { font-size: 17px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; color: var(--foreground); }
+/* ONE SENTENCE AT A HEADLINE'S SIZE, in the scope's DISPLAY face when it
+   declares one (the websites' token pair: the family and its weight, with
+   `--font-display-track` added to the tracking) and the product's own bold
+   face when it does not. THE BOX IS THE SENTENCE'S OWN HEIGHT, set by the
+   component as each customer lands, and eases to the next one's, so the brand
+   and the face move with the sentence and the air on either side of it never
+   changes. The words sit at its foot while it moves. */
+.bp-proof__quote {
+  margin: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transition: height 0.45s var(--ease-emphasized, cubic-bezier(0.2, 0, 0, 1));
+  font-family: var(--font-display, inherit);
+  font-size: clamp(30px, 3.2vw, 46px);
+  font-weight: var(--font-display-weight, 700);
+  line-height: 1.12;
+  letter-spacing: calc(-0.02em + var(--font-display-track, 0em));
+  text-wrap: balance;
+  color: var(--foreground);
+}
+.bp-proof__quote p { margin: 0; quotes: "\201C" "\201D"; }
+.bp-proof__quote p::before { content: open-quote; }
+.bp-proof__quote p::after { content: close-quote; }
+/* THE FACE. A drawn figure floats on the band, sized by HEIGHT (the busts are
+   tall, and a shared width renders them at wildly different heights); a
+   photograph is framed in a circle by its own numbers (the picture is moved so
+   the named point sits in the middle, then scaled about it). */
+.bp-proof__face { display: block; flex: none; }
+.bp-proof__face img { display: block; height: 140px; width: auto; user-select: none; }
+.bp-proof__face--disc { width: 120px; height: 120px; border-radius: 50%; corner-shape: round; overflow: hidden; background: var(--subtle); }
+.bp-proof__face--disc img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(var(--zoom, 1)) translate(calc(50% - var(--fx, 50%)), calc(50% - var(--fy, 50%)));
+}
+.bp-proof__who { display: flex; flex-direction: column; gap: 2px; }
+.bp-proof__who b { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--foreground); }
+.bp-proof__who span { font-size: 13px; line-height: 18px; color: var(--muted-foreground); }
+
+/* ---- the arrival, element by element ----
+   The house rule for all motion: every element builds in on its own, in
+   sequence, with some variety; small things may bounce; masks, scale and a
+   turn beside the slide and the fade. The pane's own one-block rise on its
+   direct children is handed back where a part carries its own; the name's
+   block, whose two lines carry their own, gets none. `--bp-proof-first` is
+   the wait the first appearance adds (the page's own build-in), 0 on every
+   later customer. The head and the dots arrive with the page, once. */
+.bp-proof__head { animation: bp-rise-in 0.45s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) 100ms both; }
+.bp-proof__dots { animation: bp-rise-in 0.45s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) 260ms both; }
+.bp-proof .bp-proof__person.is-in > .bp-proof__who { animation: none; }
+/* the brand fades up first */
+.bp-proof .bp-proof__brand .bp-proof__lockup {
+  animation: bp-proof-fade-up 0.4s ease-out both;
+  animation-delay: var(--bp-proof-first, 0ms);
+}
+/* the sentence is unmasked upward while it rises, a clean ease-out */
+.bp-proof .bp-proof__words p {
+  animation: bp-proof-quote-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--bp-proof-first, 0ms) + 90ms);
+}
+/* the face scales in with a bounce and a small turn */
+.bp-proof .bp-proof__person .bp-proof__face {
+  animation: bp-proof-face-in 0.6s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) both;
+  animation-delay: calc(var(--bp-proof-first, 0ms) + 250ms);
+}
+/* the name hops in; the title follows it up, quietly */
+.bp-proof .bp-proof__who b {
+  animation: bp-proof-hop-in 0.42s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) both;
+  animation-delay: calc(var(--bp-proof-first, 0ms) + 390ms);
+}
+.bp-proof .bp-proof__who span {
+  animation: bp-proof-fade-up 0.4s ease-out both;
+  animation-delay: calc(var(--bp-proof-first, 0ms) + 470ms);
+}
+/* the brand at the FOOT (`brandAt="foot"`): it arrives last, after the title,
+   and stands a little further from the name than the name from the face */
+.bp-proof--brand-foot .bp-proof__brand { margin-top: 4px; }
+.bp-proof--brand-foot .bp-proof__brand .bp-proof__lockup { animation-delay: calc(var(--bp-proof-first, 0ms) + 560ms); }
+@keyframes bp-proof-quote-in {
+  from { opacity: 0; clip-path: inset(0 0 100% 0); transform: translateY(18px); }
+  to { opacity: 1; clip-path: inset(-0.2em 0 -0.2em 0); transform: none; }
+}
+@keyframes bp-proof-face-in {
+  from { opacity: 0; transform: scale(0.4) rotate(-14deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bp-proof-hop-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bp-proof-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+/* on a short laptop the air gives way before the words do */
+@media (min-width: 1100px) and (max-height: 860px) {
+  .bp-proof { padding-block: 32px; gap: 32px; }
+  .bp-proof__slide { gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-proof__head, .bp-proof__dots,
+  .bp-proof .bp-proof__brand .bp-proof__lockup, .bp-proof .bp-proof__words p,
+  .bp-proof .bp-proof__person .bp-proof__face, .bp-proof .bp-proof__who b, .bp-proof .bp-proof__who span { animation: none; }
+  .bp-proof__quote { transition: none; }
+}
+
+/* ---- Step accordion: a content-area step (label between hairlines + chevron)
+   whose body rolls open / closed on the sidebar section's ease. Generous
+   vertical padding on the head, so a stack reads as separate steps. ---- */
+.bp-stepacc { display: flex; flex-direction: column; }
+.bp-stepacc__head {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 34px 0 18px; cursor: pointer; border: 0; background: none;
+  font: inherit; color: var(--muted-foreground); text-align: center;
+}
+.bp-stepacc__line { flex: 1 1 auto; height: 1px; background: var(--border); }
+.bp-stepacc__label { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; line-height: 20px; }
+.bp-stepacc__check { flex: none; margin-right: 2px; animation: bp-stepacc-check 0.5s var(--ease-back, cubic-bezier(0.34, 1.56, 0.64, 1)) both; }
+@keyframes bp-stepacc-check { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+.bp-stepacc__n { font-weight: 700; color: var(--foreground); }
+.bp-stepacc__l { color: var(--muted-foreground); transition: color 0.15s ease; }
+.bp-stepacc__head:hover .bp-stepacc__l { color: var(--foreground); }
+.bp-stepacc__chev { display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted-foreground); transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); transform: rotate(-90deg); }
+.bp-stepacc__chev.is-open { transform: none; }
+.bp-stepacc__roll { display: grid; transition: grid-template-rows 0.42s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bp-stepacc__clip { min-height: 0; overflow: hidden; }
+/* while open, widen the clip past the content so pops / rings inside are not shaved */
+.bp-stepacc__clip.is-open { margin: -8px -10px; padding: 8px 10px; }
+.bp-stepacc__body { display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px; transition: opacity 0.3s ease, filter 0.3s ease; }
+/* a LOCKED step: visible but grayed out and inert, until the step before it is approved */
+.bp-stepacc__body.is-locked { opacity: 0.45; filter: grayscale(1); pointer-events: none; user-select: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bp-stepacc__roll, .bp-stepacc__chev { transition: none; }
+}
+
+/* ---- a Chip riding INSIDE a filled (primary) button adapts to the surface: it
+   loses its white face and draws itself in the button's ink at reduced opacity
+   (text and outline), the mirror of how it sits on a secondary button ---- */
+[data-slot="button"][data-variant="primary"] [data-slot="chip"] {
+  background: transparent;
+  border-color: color-mix(in srgb, currentColor 40%, transparent);
+  color: color-mix(in srgb, currentColor 82%, transparent);
+}
+
+/* ---- Explain popover: a hover card under a scored value that says WHY. The
+   head band is tinted by tone (the value's semantic color), the body carries an
+   overline + the clamped reasoning, the footer a quiet pointer to the record. ---- */
+.bp-explain {
+  overflow: hidden; border-radius: 18px; corner-shape: superellipse(1.5);
+  border: 1px solid var(--border); background: var(--card);
+  box-shadow: var(--bp-shadow, 0 12px 32px -8px rgba(10, 13, 18, 0.18), 0 2px 6px rgba(10, 13, 18, 0.06));
+  color: var(--foreground);
+}
+.bp-explain__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 20px 12px; border-bottom: 1px solid var(--border);
+  --explain-tone: var(--muted-foreground); --explain-tint: var(--background);
+  background: var(--explain-tint);
+}
+.bp-explain[data-tone="success"] .bp-explain__head { --explain-tone: var(--success); --explain-tint: var(--success-tint); }
+.bp-explain[data-tone="info"] .bp-explain__head { --explain-tone: var(--info, var(--primary)); --explain-tint: var(--info-tint, var(--accent-tint)); }
+.bp-explain[data-tone="warning"] .bp-explain__head { --explain-tone: var(--warning); --explain-tint: var(--warning-tint); }
+.bp-explain[data-tone="destructive"] .bp-explain__head { --explain-tone: var(--destructive); --explain-tint: var(--destructive-tint, color-mix(in srgb, var(--destructive) 10%, var(--card))); }
+.bp-explain__value { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: color-mix(in srgb, var(--explain-tone) 78%, black); }
+.bp-explain__label { flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--explain-tone) 78%, black); }
+.bp-explain__body { padding: 14px 20px 16px; }
+.bp-explain__title { margin-bottom: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+.bp-explain__text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; line-height: 1.5; color: var(--foreground); }
+.bp-explain__foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted-foreground); }
+.dark .bp-explain__value, .dark .bp-explain__label { color: color-mix(in srgb, var(--explain-tone) 85%, white); }
+
+/* ---- EmptyState (empty-state.tsx): icon tile · title · desc · actions, centered ---- */
+.bp-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 56px 24px; text-align: center; }
+.bp-empty__tile { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 8px; border-radius: var(--radius-tile); corner-shape: superellipse(1.5); background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--muted-foreground); }
+/* the doodle variant: the motif sits where the tile would (ink outline in the
+   foreground, the brand as the fill); still = one frame, no motion */
+.bp-empty__doodle { width: 112px; height: 112px; margin: -8px 0 4px; }
+.bp-empty--compact .bp-empty__doodle { width: 84px; height: 84px; }
+.bp-empty__title { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--foreground); }
+.bp-empty__desc { margin: 0; max-width: 440px; font-size: 13.5px; line-height: 1.5; color: var(--muted-foreground); }
+.bp-empty__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+.bp-empty--compact { padding: 32px 20px; gap: 4px; }
+.bp-empty--compact .bp-empty__tile { width: 44px; height: 44px; border-radius: 13px; margin-bottom: 4px; }
+.bp-empty--compact .bp-empty__title { font-size: 14px; }
+.bp-empty--compact .bp-empty__desc { font-size: 13px; }
+
+/* ---- THE PROGRESS TRACK (one treatment, every bar in the system) ------------
+   Bal, 2026-08-27: the EMPTY part of a bar is the content-area fill with a
+   hairline stroke around it (so a bar at 0% still reads as a container), and
+   the FILLED part is 2px taller than the track — 1px proud at the top and
+   bottom — so the brand fill sits ON the track rather than inside it.
+
+   Used by <Progress> (product/progress.tsx), the launcher's saving pill and
+   its resting progress label (launcher.css), and the trial card. The fill is
+   absolutely positioned, so the track must NOT clip its overflow.
+
+   THERE IS ONE HEIGHT: 8px. --bp-bar-h exists for the rare bar that is not a
+   progress meter at all; do NOT reach for it to make "a slightly smaller one
+   here". Three heights of the same bar on one screen is the drift this token
+   caused (Bal, 2026-08-27) — 6px in the trial card, 8px in the sub-nav, 12px in
+   the agent footer and the saving pill. They are all 8 now. */
+.bp-bar {
+  position: relative;
+  display: block;
+  height: var(--bp-bar-h, 8px);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.bp-bar__fill {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 0;
+  width: 0;
+  max-width: 100%;
+  border-radius: 999px;
+  corner-shape: round;
+  /* PROGRESS IS GREEN (Bal, 2026-10-12: "progress bars in the modals and
+     anywhere else where it shows progress or completion should be in our
+     positive green, as opposed to the brand color"); a bar running DOWN
+     stays orange (--warning, below) */
+  background: var(--success);
+}
+/* the fill has nothing to show at 0 — hide it so the 1px overhang can't peek
+   out of the rounded left cap of an empty track */
+.bp-bar__fill[style*="width: 0%"] { opacity: 0; }
+/* NEVER SMALLER THAN A CIRCLE (Bal, 2026-10-11, the AI Credit Usage meter at
+   1%): a fill that has anything to show is at least as wide as it is tall,
+   so it starts as a perfect dot and only grows once the value passes it */
+.bp-bar__fill { min-width: calc(var(--bp-bar-h, 8px) + 2px); }
+/* a bar for something RUNNING OUT (credits spent, trial days burnt) fills
+   orange: the meter is a warning, not progress being made */
+.bp-bar__fill--warning { background: var(--warning); }
+.dark .bp-bar { background: color-mix(in srgb, #000 22%, var(--canvas)); box-shadow: inset 0 0 0 1px var(--border); }
+
+/* ============================================================
+   OL-DRAG — the house drag knob: a squircle with the ring + shadow that says
+   "grab me". Two shapes wear it:
+     <DragHandle> (components/web/DragHandle.tsx)  a pair of arrows in it, for
+                  the case-study before/after slider and the [client] pricing
+                  slider
+     <Slider>     (components/product/slider.tsx)  the sentiment emoji in it
+
+   Equal padding on all four sides == the gap between the two arrows, which is
+   what makes it read as one object rather than two chevrons in a box.
+
+   IT IS UNSCOPED, and that is the point: it was `:is(.ol-web, .hm-web) .ol-drag`
+   in web.css until 2026-08-29, which meant the product could not have it.
+
+   POSITION IS NOT HERE. A caller places it with its own class and consumes
+   --mx / --my in that transform so useMagnet (lib/magnet.ts) can lean it toward
+   the cursor.
+   ============================================================ */
+.ol-drag {
+  border-radius: 17px; corner-shape: superellipse(1.5); border: 0; padding: 9px; cursor: ew-resize;
+  background: #0a0a0a; color: #fff; display: flex; align-items: center; justify-content: center; gap: 9px; touch-action: none;
+  box-shadow: 0 6px 14px rgba(10, 13, 18, .28), 0 0 0 4px rgba(255, 255, 255, .85);
+  transition: transform .22s cubic-bezier(.33, 1, .68, 1), box-shadow .16s ease;
+}
+.ol-drag:hover { box-shadow: 0 8px 18px rgba(10, 13, 18, .34), 0 0 0 4px #fff }
+.ol-drag:focus-visible { outline: none }
+.ol-drag svg { width: 11px; height: 15px; display: block; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round }
+/* INVERTED, for a dark ground: the knob goes light so it still reads as the one
+   thing you can grab (the [client] pricing slider sits on a near-black band). */
+.ol-drag--invert {
+  background: #ffffff; color: #0a0a0a;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, .4), 0 0 0 4px rgba(255, 255, 255, .16);
+}
+.ol-drag--invert:hover { box-shadow: 0 8px 20px rgba(0, 0, 0, .48), 0 0 0 4px rgba(255, 255, 255, .3) }
+
+/* THE SLIDER'S KNOB is the same object, WHITE, carrying either the sentiment
+   emoji or the same arrows (Bal, 2026-08-29: "I like the size, and I like the
+   fact that it's a rectangle with a radius, so use that. Put the emojis
+   inside"). It keeps the arrows' footprint rather than shrink-wrapping one
+   glyph, so the three sliders in the system read as the same knob: 46x33 is
+   what `padding 9 + arrow 11 + gap 5 + arrow 11 + padding 9` comes to.
+
+   It is white rather than ink because a slider's FILL is the ink: a dark knob
+   on a dark fill disappears exactly where the value is. */
+/* the slider's arrows a size down (Bal, 2026-10-12: "a little chunky"); the
+   knob keeps its 46x33 */
+.ol-drag--slider svg { width: 8px; height: 11px; stroke-width: 2; }
+.ol-drag--slider {
+  min-width: 46px; height: 33px; padding: 0 9px; gap: 5px;
+  background: #fff; color: var(--foreground);
+  font-size: 19px; line-height: 1; cursor: grab;
+  box-shadow: 0 6px 14px rgba(10, 13, 18, .18), 0 0 0 3px rgba(255, 255, 255, .9);
+  /* ★ THE TRANSFORM AND THE TRANSITION BOTH LIVE HERE, and both have to.
+     The transform is constant (centre it, then take the magnet's lean), so an
+     inline style would only lock it: a CSS press state could not add a scale on
+     top of an inline transform without !important. The caller sets `left` and
+     nothing else.
+     The transition is here because `.ol-drag` above already declares one, and
+     kit.css is UNLAYERED — a Tailwind `transition-[left]` on the element is
+     layered and loses, so the travel silently would not animate at all. One
+     declaration, every property the knob moves. */
+  transform: translate(calc(-50% + var(--mx, 0px)), calc(-50% + var(--my, 0px)));
+  transition:
+    left .22s var(--ease-emphasized, cubic-bezier(.22, 1, .36, 1)),
+    transform .18s cubic-bezier(.33, 1, .68, 1),
+    background .16s ease,
+    color .16s ease,
+    box-shadow .16s ease;
+}
+.ol-drag--slider svg { color: var(--icon) }
+.ol-drag--slider:active { cursor: grabbing }
+
+/* ============================================================
+   THE ANSWER RAIL'S CONFIRM BUTTON (Bal, 2026-08-30)
+
+   ★ ON HOVER ONLY (Bal, 2026-08-30). At REST it is the ordinary dark primary;
+   the rail's colour arrives when you point at the button. It wore the colour at
+   rest for an hour and Bal's call is that a full-bleed button changing colour
+   under your eye on every notch is a lot of movement for a control you have not
+   reached yet — and the POP below already carries the "the words just changed"
+   job on its own. The colour is the reward for arriving at the button, and the
+   pairing it makes is with the KNOB, which colours on rail-hover for the same
+   reason.
+
+   The gradient is the house PRIMARY's own hover formula with `--slider-fill`
+   substituted for `--primary`, so this is the same button in a different colour
+   rather than a second button — change the primary's shape in button.tsx and
+   this has to follow, which is the cost of stating it here at all.
+
+   `--slider-ink` is a LIGHTNESS GATE, not a contrast contest (lib/contrast.ts):
+   white on every stop except the yellow middle, which is the one light enough
+   that white cannot sit on it. Scoring by ratio alone also flips the orange and
+   the green to black, and a dark label on a saturated mid-tone reads as
+   disabled before it reads as text. What that costs is stated in contrast.ts
+   and is affordable only because this state is transient.
+
+   A PLAIN rail publishes `var(--primary)` and white — exactly what the button
+   already is — so there is one code path and nothing to keep in step.
+   `:not(:disabled)` scopes it off the spent secondary. `:focus-visible` gets it
+   too, or a keyboard never sees the state at all. */
+[data-slot="choice-slider"] .bp-choice__cta:not(:disabled) {
+  --btn-fill: var(--slider-fill, var(--primary));
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+[data-slot="choice-slider"] .bp-choice__cta:not(:disabled):hover,
+[data-slot="choice-slider"] .bp-choice__cta:not(:disabled):focus-visible {
+  color: var(--slider-ink, var(--primary-foreground));
+  border-color: var(--btn-fill);
+  background: linear-gradient(180deg, var(--btn-fill), color-mix(in srgb, var(--btn-fill) 82%, black));
+}
+[data-slot="choice-slider"] .bp-choice__cta:not(:disabled):active {
+  color: var(--slider-ink, var(--primary-foreground));
+  border-color: var(--btn-fill);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--btn-fill) 84%, black),
+    color-mix(in srgb, var(--btn-fill) 72%, black)
+  );
+}
+
+/* ---- THE POP ------------------------------------------------------------
+   A short scale bounce that says "the words in here just changed". It exists
+   because the label is what changes as you drag and the label is the one thing
+   a dragger is not looking at — their eye is on the knob.
+
+   Up first, then a hair under, then settle: an overshoot ease alone reads as a
+   wobble, while three keyframes on a plain ease-out reads as a knock. 280ms,
+   which is long enough to catch peripherally and short enough that dragging
+   across four notches does not become a sequence of animations queueing up —
+   each restart cancels the last (see the reflow in choice-slider.tsx).
+
+   `transform-origin: center` is stated because the button is full-bleed and a
+   scale from a corner would slide it sideways under the thumb. */
+@keyframes bp-pop {
+  0%   { transform: scale(1); }
+  32%  { transform: scale(1.045); }
+  64%  { transform: scale(0.992); }
+  100% { transform: scale(1); }
+}
+.bp-pop {
+  animation: bp-pop .28s cubic-bezier(.33, 1, .68, 1);
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: reduce) { .bp-pop { animation: none; } }
+
+/* ★ IT GOES DARK WHEN YOU TOUCH IT (Bal, 2026-08-29). A white knob on a white
+   card has no press state of its own, so hovering the RAIL — not just the knob,
+   because the knob is a 46px target on a 500px track and you aim at the track —
+   and holding it both flip it to the primary ink. That is the feedback that
+   says "this is the thing you are moving".
+
+   The hover keys on the RAIL (`[data-slot="slider"] > div:hover`), the press on
+   `[data-dragging]`, which the component stamps while the pointer is down.
+
+   ★ AND IT TAKES THE FILL'S OWN COLOUR (Bal, 2026-08-30). `--slider-fill` is
+   published by the component (components/product/slider.tsx) and is the exact
+   colour painted in the strip behind the handle, so a sentiment rail's knob goes
+   red at the bad end and green at the good one instead of going black over a red
+   fill. The fallback keeps a knob honest if some other host ever wears this
+   class without the property; plain mode publishes `var(--primary)`, which is
+   what this rule said all along, so a plain rail is unchanged. */
+[data-slot="slider"] > div:hover .ol-drag--slider,
+[data-slot="slider"] > div[data-dragging] .ol-drag--slider {
+  background: var(--slider-fill, var(--primary));
+  color: var(--primary-foreground);
+  box-shadow: 0 8px 18px rgba(10, 13, 18, .28), 0 0 0 3px #fff;
+}
+[data-slot="slider"] > div:hover .ol-drag--slider svg,
+[data-slot="slider"] > div[data-dragging] .ol-drag--slider svg { color: var(--primary-foreground) }
+/* held: a hair smaller, the same press every control in the system does */
+[data-slot="slider"] > div[data-dragging] .ol-drag--slider {
+  transform: translate(calc(-50% + var(--mx, 0px)), calc(-50% + var(--my, 0px))) scale(.96);
+}
+.dark .ol-drag--slider { background: var(--surface); box-shadow: 0 6px 14px rgba(0, 0, 0, .45), 0 0 0 3px rgba(255, 255, 255, .12) }
+
+/* ============================================================
+   THE APPROVED BEAT — one green pulse over anything that was just accepted.
+
+   A card lifts a hair, takes a green ring and a light-green wash for a third of
+   a second, and settles back to exactly what it was. It is the house's one
+   "this is now confirmed" motion: the positive/affirmation tone the system
+   already uses for a completed step and a positive notification, said as a
+   movement rather than as a new colour that sticks.
+
+   Promoted out of `styleguide/src/demo.css` (`.ic-card--approved`, 2026-08-30),
+   where only the demo could reach it. The Fit Check's report runs the same beat
+   down its column of cards when the report finishes, and a second hand-written
+   copy of a nine-frame keyframe is exactly the drift this file exists to stop.
+
+   `--approve-delay` staggers a whole column: set it per card and the beat rolls
+   down the page instead of every card flashing at once.
+   ============================================================ */
+.bp-approved {
+  animation: bp-approved 0.9s var(--ease-emphasized, cubic-bezier(.22, 1, .36, 1)) var(--approve-delay, 0s) both;
+}
+@keyframes bp-approved {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 0%, transparent); transform: none; }
+  30% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 45%, transparent);
+    border-color: var(--success);
+    background: color-mix(in srgb, var(--success-tint) 70%, var(--canvas));
+    transform: scale(1.01);
+  }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 0%, transparent); transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-approved { animation: none; }
+}
+
+/* ---- ChoiceSlider's end labels (components/product/choice-slider.tsx) ----
+   The two extremes, printed under the track. The rail's box is 34px tall with an
+   8px track centred in it, so there is already 13px of slack under the track
+   inside the control; 2px more is the gap that reads as attached rather than as
+   a paragraph below the thing it labels.
+
+   Was `.fc-slider__ends` in the Fit Check's own stylesheet until the widget was
+   promoted (2026-08-30). */
+.bp-scale__ends {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-top: 2px;
+  font-size: 12px; font-weight: 500; color: var(--muted-foreground);
+}
+
+/* ---- Task beats (components/product/task-beat.tsx) ----
+   The agent working out loud inside a conversation: a bar or a self-ticking
+   checklist, then a result line with a check on it. Was `.pv-task*` in
+   styleguide/src/demo.css until the beat was promoted (2026-08-30).
+   <Progress> is one size everywhere, so the bar needs no dress of its own. */
+.bp-task { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.bp-task__result {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 500; color: var(--foreground);
+  animation: bp-rise-in 0.45s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) both;
+}
+@media (prefers-reduced-motion: reduce) { .bp-task__result { animation: none; } }
+
+/* ---- StatusBoard (components/product/status-board.tsx) ----
+   Where something stands: a looping doodle, the words beside it, and an
+   optional action at the far end. THREE SEATS SHARE THIS ONE BOARD (Bal,
+   2026-09-08) — the nav footer's trial card, the Add My Store page once the
+   snippet is live, and the banner over every workspace page — because "the page
+   and the card should replicate each other" is a requirement two copies cannot
+   meet. What changes between the seats is the doodle's box (an `art` prop) and
+   `is-dense`, which is the 200px nav column. */
+.bp-status { display: flex; align-items: center; gap: 16px; }
+.bp-status.is-dense { gap: 10px; align-items: flex-start; }
+/* A DOODLE IN THE MARK'S PLACE: ink outline over a brand fill, the pair every
+   doodle seat on a plain surface uses (the same three rules ChatIntro's mark
+   carries — chat.css). ★ THE OPACITY HAS TO BE RESTATED or the fill is
+   multiplied down to nothing by the baked `o: 16` attribute, and ★ the injected
+   svg has to be told to FILL its box or it mounts at its own natural size and
+   the 104px seat draws a 20px scribble. */
+.bp-status__art { flex: none; }
+.bp-status__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 6px; }
+.bp-status.is-dense .bp-status__body { gap: 5px; }
+.bp-status__title {
+  font-size: 16px; line-height: 21px; font-weight: 650; color: var(--foreground);
+}
+.bp-status__sub { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted-foreground); }
+.bp-status__action { flex: none; }
+.bp-status__footer { margin-top: 8px; }
+
+.bp-status__rows { display: flex; flex-direction: column; gap: 7px; margin: 2px 0 0; padding: 0; list-style: none; }
+.bp-status__rows.is-dense { gap: 6px; margin-top: 0; }
+.bp-status__row {
+  display: flex; align-items: center; gap: 9px;
+  font-size: 13.5px; line-height: 1.35; font-weight: 500; color: var(--foreground);
+}
+.bp-status__rows.is-dense .bp-status__row { gap: 8px; font-size: 12px; line-height: 1.3; }
+/* the two rows that are NOT an achievement read a step back from the one that
+   is, so the eye lands on "your snippet is active" first */
+.bp-status__row[data-state="note"] { color: var(--muted-foreground); }
+
+/* THE WORKING MARK. A ring that breathes: a static dot beside "your data is
+   loading" reads as a job that has stalled. It is deliberately not a check —
+   see the note in status-board.tsx. */
+.bp-status__pulse {
+  position: relative; display: block;
+  border-radius: 999px; corner-shape: round;
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+.bp-status__pulse::before,
+.bp-status__pulse::after {
+  content: ""; position: absolute; border-radius: inherit; corner-shape: round;
+}
+/* the core dot */
+.bp-status__pulse::before {
+  inset: 30%;
+  background: var(--primary);
+}
+/* …and the ring leaving it */
+.bp-status__pulse::after {
+  inset: 0;
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 45%, transparent);
+  animation: bp-status-pulse 1.9s ease-out infinite;
+}
+@keyframes bp-status-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 45%, transparent); opacity: 1; }
+  70% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 0%, transparent); opacity: 1; }
+  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-status__pulse::after { animation: none; }
+}
+
+/* ============================================================
+   SnippetBlock (components/product/snippet-block.tsx): code somebody has to
+   paste somewhere. Moved here from styleguide/src/demo.css on 2026-09-13, when
+   [client].com's MCP page became its second consumer.
+   ============================================================ */
+.pv-snip { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.pv-snip__title { font-size: 13px; line-height: 16px; font-weight: 600; color: var(--foreground); }
+.pv-snip__code {
+  margin: 0; padding: 12px 14px;
+  max-height: 190px; overflow: auto;
+  border-radius: 12px; corner-shape: superellipse(1.5);
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px; line-height: 1.55; color: var(--foreground);
+  white-space: pre-wrap; word-break: break-word;
+}
+.pv-snip__comment { color: var(--success); font-weight: 600; }
+.pv-snip__meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 12px; line-height: 16px; color: var(--muted-foreground);
+}
+
+/* ---------- the live pip (StatusBadge pulse=) ----------
+   A status pill's dot with a PULSE: a halo swells out of the dot and fades, the
+   way a "live" light breathes. The dot's color is the pip's currentColor.
+   data-pulse="auto" runs the CSS loop on the web; data-pulse="driven" leaves the
+   halo to the host, which sets --pip-scale and --pip-alpha itself (a
+   frame-driven renderer such as the video engine, where a CSS animation runs on
+   the wall clock and never lands on the frame being drawn). */
+.bp-pip { position: relative; display: inline-grid; place-items: center; }
+.bp-pip__dot, .bp-pip__halo { grid-area: 1 / 1; width: 100%; height: 100%; border-radius: 50%; corner-shape: round; background: currentColor; }
+.bp-pip__halo { opacity: var(--pip-alpha, .45); transform: scale(var(--pip-scale, 1)); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .bp-pip[data-pulse="auto"] .bp-pip__halo { animation: bp-pip-pulse 1.8s cubic-bezier(.2, .6, .3, 1) infinite; }
+}
+@keyframes bp-pip-pulse { from { transform: scale(1); opacity: .5; } to { transform: scale(2.8); opacity: 0; } }
+
+/* ---- a line chart draws itself in ------------------------------------------
+   TrendChart wraps its series in .bp-draw-in, so the lines are revealed left to
+   right every time the chart mounts. Give the chart a `key` made of what it
+   draws and a change of data is SEEN being drawn rather than found to have
+   happened (Bal, 2026-09-30, on the Shopify prototype: "on smaller screens it's
+   not super obvious that the chart below is changing"). */
+.bp-draw-in { animation: bp-draw-in 0.9s var(--ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)) both; }
+@keyframes bp-draw-in {
+  from { clip-path: inset(-8px 100% -8px -8px); }
+  to { clip-path: inset(-8px -8px -8px -8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-draw-in { animation: none; }
+}
+
+
+/* THE LOCKED NAV ROW (Bal, 2026-10-08): one look in every demo and skin. A
+   small padlock in a light grey at the row's end, there to say "not yet" and
+   nothing louder; on the collapsed rail it is not drawn at all (nav-item.tsx
+   `locked`). The size is restated with the selector doubled so a skin that
+   sizes every glyph in a row (a client skin's 22px) leaves this one alone. */
+[data-slot="nav-item"] svg.bp-nav-lock.bp-nav-lock { width: 14px; height: 14px; color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
+
+/* ============================================================ GLASS MENU
+   (Bal, 2026-10-12: "give dropdowns a slight transparency and blur ... part
+   of the core component"): every dropdown panel (product/dropdown.tsx
+   DropdownContent, base/select.tsx) is the popover's own fill a touch
+   see-through, over a blur that keeps the rows legible on anything. */
+.bp-glass-menu {
+  background: color-mix(in srgb, var(--popover) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+}
+
+/* ============================================================================
+   THE GUEST AVATAR (components/product/guest-avatar.tsx, Bal 2026-10-13): the
+   plain silhouette in a disc, with eyes. Two motions on two different parts,
+   so they never fight over one transform: the HEAD turns and tips a little
+   (looking about, then back), the EYES blink. Their loops are different
+   lengths, so the blink lands somewhere new in each look. `--left` mirrors
+   the whole drawing (the chat's turns face the agent).
+   ========================================================================== */
+.bp-guest-seat { display: block; width: 100%; height: 100%; }
+.bp-guest { display: block; width: 100%; height: 100%; overflow: hidden; clip-path: circle(50%); }
+.bp-guest--left { transform: scaleX(-1); }
+.bp-guest__ground { fill: color-mix(in oklab, var(--foreground) 15%, var(--background)); }
+.bp-guest__fig { fill: color-mix(in oklab, var(--foreground) 5%, var(--background)); }
+.bp-guest__eye { fill: color-mix(in oklab, var(--foreground) 32%, var(--background)); transform-box: fill-box; transform-origin: center; animation: bp-guest-blink 4.6s ease-in-out infinite; }
+.bp-guest__head { transform-box: view-box; transform-origin: 20px 25px; animation: bp-guest-look 7.4s ease-in-out infinite; }
+.bp-guest__eyes { animation: bp-guest-glance 7.4s ease-in-out infinite; }
+@keyframes bp-guest-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  93% { transform: scaleY(0.12); }
+  96% { transform: scaleY(1); }
+}
+/* at rest it looks the way it faces; then up a touch, then back over its
+   shoulder, then home */
+@keyframes bp-guest-look {
+  0%, 22% { transform: none; }
+  32%, 46% { transform: translate(0.7px, -0.5px) rotate(5deg); }
+  58%, 72% { transform: translate(-0.5px, 0.2px) rotate(-4deg); }
+  84%, 100% { transform: none; }
+}
+@keyframes bp-guest-glance {
+  0%, 50% { transform: none; }
+  58%, 72% { transform: translateX(-2.2px); }
+  82%, 100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-guest__eye, .bp-guest__head, .bp-guest__eyes { animation: none; }
+}
+
+/* ---- THE HINT BUILDS IN AND FADES OUT (Bal, 2026-10-15: "have the tooltip
+   card itself expand out, either unmask or it goes from being very thin to
+   widening, and then the text within it slides up. It happens very quickly,
+   and then it fades out when you hover off"). The chip (product/tooltip.tsx
+   Tooltip, [data-slot="tooltip"]) unmasks out of its notch, growing from the
+   control it points at with a small pop on the house back ease, and its
+   words rise into it a beat later: two parts, one after the other, as every
+   build-in is. Leaving it is one quick fade, as every build-out is.
+
+   Which edge it grows from is the notch's side (Base UI's data-side); the
+   scale grows out of the notch itself (--transform-origin, set by Base UI
+   on the positioner). The mask is drawn 40px OUTSIDE the chip on its other
+   three sides so the notch (seated outside the box) and the shadow are never
+   clipped, and the build runs `backwards`, so once it has landed the chip is
+   simply itself, with no mask left on it. A hint handed on inside one delay
+   group (data-instant="delay") skips the build and just moves. ---- */
+[data-slot="tooltip"] { --tip-clip: inset(100% -40px -40px -40px); transform-origin: var(--transform-origin, center bottom); }
+[data-slot="tooltip"][data-side="bottom"] { --tip-clip: inset(-40px -40px 100% -40px); transform-origin: var(--transform-origin, center top); }
+[data-slot="tooltip"][data-side="right"]  { --tip-clip: inset(-40px -40px -40px 100%); transform-origin: var(--transform-origin, left center); }
+[data-slot="tooltip"][data-side="left"]   { --tip-clip: inset(-40px 100% -40px -40px); transform-origin: var(--transform-origin, right center); }
+.bp-tip__label { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="tooltip"] { animation: bp-tip-in 0.24s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) backwards; }
+  [data-slot="tooltip"] .bp-tip__label { animation: bp-tip-words 0.22s cubic-bezier(.2,.7,.2,1) 0.07s backwards; }
+  [data-slot="tooltip"][data-instant="delay"],
+  [data-slot="tooltip"][data-instant="delay"] .bp-tip__label { animation: none; }
+  [data-slot="tooltip"][data-ending-style] { animation: bp-tip-out 0.11s ease-out forwards; }
+  [data-slot="tooltip"][data-ending-style] .bp-tip__label { animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="tooltip"] { animation: bp-tip-fade 0.12s ease-out backwards; }
+  [data-slot="tooltip"][data-ending-style] { animation: bp-tip-out 0.1s ease-out forwards; }
+}
+@keyframes bp-tip-in    { 0% { clip-path: var(--tip-clip); transform: scale(.82); } 100% { clip-path: inset(-40px); transform: scale(1); } }
+@keyframes bp-tip-words { 0% { opacity: 0; transform: translateY(7px); } 100% { opacity: 1; transform: translateY(0); } }
+@keyframes bp-tip-out   { to { opacity: 0; transform: scale(.96); } }
+@keyframes bp-tip-fade  { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- EXPERIMENT READOUT motion (2026-10-21, experiment.tsx + FunnelCompare) --
+   A bar grows out of its own axis and a marker pops onto its line, each on its
+   own delay (the host sets animation-delay per bar), so a readout builds in
+   part by part instead of arriving as a slab. `backwards`: hidden through the
+   delay, then the element's own styles win. The pop is a small thing, so it
+   may bounce; the bars are content, so they ease out clean. */
+.bp-grow-x { transform-origin: left center; animation: bp-grow-x 0.62s var(--ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)) backwards; }
+.bp-grow-y { transform-origin: center bottom; animation: bp-grow-y 0.7s var(--ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)) backwards; }
+.bp-pop-in { animation: bp-pop-in 0.38s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) 0.36s backwards; }
+@keyframes bp-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes bp-grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes bp-pop-in { from { opacity: 0; scale: 0.2; } to { opacity: 1; scale: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .bp-grow-x, .bp-grow-y, .bp-pop-in { animation: none; }
+}
+
+/* ============================================================================
+   SwipeDeck (components/product/swipe-deck.tsx, 2026-10-21): a stack of
+   cards, one decision each. The front card drags left, right or up; the two
+   edges behind it are the deck's depth; a decision carries the card ONTO the
+   pile it was sent to, where it lands as a miniature, and the next card steps
+   forward. Built for the [client] portal's Ideas section.
+   ========================================================================== */
+/* the card, the buttons right under it and the hint are ONE group, centred in
+   whatever height the host gives the deck (Bal, 2026-10-21: the buttons sat
+   on the launcher, not on the card). The deck is a size container so the
+   card can cap its own height to the room left under the buttons. */
+/* THE CARD IS SIZED BY THE STAGE (2026-10-22): the deck is a size container;
+   the card is as tall as the deck less the room under it (the buttons, the
+   hint), as wide as that times its ratio, and never wider than its cap or
+   the stage. Every card on one screen is the same box, whatever it holds. */
+.bp-deck {
+  display: flex; flex-direction: column; justify-content: center; min-height: 0; gap: 16px; outline: none; container-type: size;
+  --deck-under: 176px; --deck-max-w: 1120px; --deck-ratio: 1.5;
+  --deck-h: calc(100cqh - var(--deck-under));
+  --deck-w: min(var(--deck-max-w), calc(var(--deck-h) * var(--deck-ratio)));
+}
+/* nothing under a read-only card: the stage has all the height */
+.bp-deck[data-readonly] { --deck-under: 0px; }
+.bp-deck__stage {
+  display: grid;
+  grid-template-columns: minmax(96px, 136px) minmax(0, var(--deck-w)) minmax(96px, 136px);
+  gap: 32px; align-items: center; justify-content: center;
+  flex: 0 1 auto; min-height: 0;
+}
+.bp-deck[data-readonly] .bp-deck__stage { grid-template-columns: minmax(0, var(--deck-w)); }
+.bp-deck__stack { display: flex; align-items: center; justify-content: center; min-height: 0; touch-action: pan-y; }
+.bp-deck__holder { position: relative; display: flex; width: 100%; aspect-ratio: var(--deck-ratio); max-height: var(--deck-h); perspective: 1600px; }
+.bp-deck__ghost {
+  position: absolute; inset: 0; transform-origin: 50% 100%; pointer-events: none;
+  transition: transform .32s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)), opacity .32s ease;
+}
+.bp-deck__ghost[data-depth="1"] { transform: translateY(10px) scale(.965); opacity: .85; }
+.bp-deck__ghost[data-depth="2"] { transform: translateY(20px) scale(.93); opacity: .55; }
+.bp-deck__blank { height: 100%; width: 100%; border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--canvas); padding: 4px; }
+.bp-deck__blank > span { display: block; height: 100%; border-radius: var(--radius-surface); border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-xs); }
+.bp-deck__card {
+  position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
+  cursor: grab; user-select: none; will-change: transform, filter;
+  /* the card's shadow is on the wrapper, so the lift (drag, flip) can grow it */
+  filter: drop-shadow(0 10px 20px rgba(10, 13, 18, 0.10));
+  transition: filter .18s ease;
+  /* `backwards`, never `both`: a finished CSS animation holding its last
+     keyframe (transform: none) beats the inline transform the drag writes,
+     and the card never left its spot (Bal, 2026-10-21: "it doesn't pick up") */
+  animation: bp-deck-promote .34s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) backwards;
+}
+.bp-deck__card[data-dragging] { cursor: grabbing; filter: drop-shadow(0 24px 40px rgba(10, 13, 18, 0.24)); }
+.bp-deck__card[data-settling] { transition: transform .38s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)); }
+.bp-deck__card[data-locked] { cursor: default; user-select: text; }
+.bp-deck__card > [data-slot="card"] { flex: 1 1 auto; min-height: 0; height: 100%; }
+@keyframes bp-deck-promote { from { transform: translateY(10px) scale(.965); } to { transform: none; } }
+/* the stamp: what the drag is about to do, arriving as the card crosses the line */
+.bp-deck__stamp {
+  /* under the tray's header, on the white: the header names the card and
+     stays readable while the stamp says what the drop will do */
+  position: absolute; top: 60px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 12px; border-radius: 999px; corner-shape: round;
+  border: 1.5px solid currentColor; background: var(--surface); box-shadow: var(--shadow-xs);
+  font-size: 13px; line-height: 1; font-weight: 600; white-space: nowrap;
+  opacity: 0; transform: scale(.8) rotate(-6deg); pointer-events: none;
+  transition: opacity .12s ease, transform .2s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6));
+}
+.bp-deck__stamp[data-side="right"] { left: 14px; }
+.bp-deck__stamp[data-side="left"] { right: 14px; transform: scale(.8) rotate(6deg); }
+.bp-deck__stamp[data-side="up"] { left: 50%; translate: -50% 0; transform: scale(.8); }
+.bp-deck__card[data-zone="right"] .bp-deck__stamp[data-side="right"],
+.bp-deck__card[data-zone="left"] .bp-deck__stamp[data-side="left"],
+.bp-deck__card[data-zone="up"] .bp-deck__stamp[data-side="up"] { opacity: 1; transform: none; }
+/* …and the card's content recedes under it: past the line, the card is about
+   to go, and the stamp is what the eye should read */
+.bp-deck__card [data-slot="card-surface"] > *, .bp-deck__card [data-slot="card-footer"] > * { transition: opacity .18s ease; }
+.bp-deck__card[data-zone] [data-slot="card-surface"] > *, .bp-deck__card[data-zone] [data-slot="card-footer"] > * { opacity: .28; }
+/* the piles either side: an empty dashed slot, or the last few decided cards in miniature */
+.bp-deck__pile { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 18px; min-width: 0; }
+/* a tone's wash is the tone mixed INTO the surface, light or dark, never the
+   light tint token (which glares on a dark surface) */
+.bp-deck__pile[data-tone="primary"] { --deck-tone: var(--primary); --deck-tone-tint: color-mix(in oklab, var(--primary) 14%, var(--surface)); }
+.bp-deck__pile[data-tone="success"] { --deck-tone: var(--success); --deck-tone-tint: color-mix(in oklab, var(--success) 14%, var(--surface)); }
+.bp-deck__pile[data-tone="destructive"] { --deck-tone: var(--destructive); --deck-tone-tint: color-mix(in oklab, var(--destructive) 14%, var(--surface)); }
+.bp-deck__pile[data-tone="warning"] { --deck-tone: var(--warning); --deck-tone-tint: color-mix(in oklab, var(--warning) 16%, var(--surface)); }
+.bp-deck__pile[data-tone="neutral"] { --deck-tone: var(--border-strong); --deck-tone-tint: var(--canvas); }
+.bp-deck__pile-slot {
+  position: relative; width: 108px; height: 136px; border-radius: 18px; corner-shape: superellipse(1.5);
+  transition: transform .22s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)), background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.bp-deck__pile-slot[data-empty] {
+  display: grid; place-items: center; padding: 10px; text-align: center;
+  border: 1.5px dashed var(--border-strong); font-size: 12px; line-height: 16px; color: var(--muted-foreground);
+}
+.bp-deck__pile-slot:not([data-empty]) { cursor: pointer; }
+.bp-deck__pile-slot:not([data-empty]):hover, .bp-deck__pile-slot:focus-visible { transform: translateY(-2px); outline: none; }
+.bp-deck__pile-slot:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
+.bp-deck__mini {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px;
+  border-radius: 18px; corner-shape: superellipse(1.5); border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-xs);
+  transform-origin: 50% 100%; transition: transform .22s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)), opacity .22s ease;
+}
+/* the earlier cards peek out UNDER the newest, the way the deck's own edges
+   do (Bal, 2026-10-21: "when you add one, it looks like it's on top of the
+   one that was there before") */
+.bp-deck__mini[data-depth="1"] { transform: translateY(7px) scale(.94); opacity: .8; }
+.bp-deck__mini[data-depth="2"] { transform: translateY(14px) scale(.88); opacity: .55; }
+.bp-deck__mini[data-depth="0"] { animation: bp-deck-land .36s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) both; }
+@keyframes bp-deck-land { from { transform: scale(1.14); } to { transform: none; } }
+.bp-deck__mini-icon { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; corner-shape: superellipse(1.5); color: var(--neutral-0); flex: none; }
+.bp-deck__mini-title { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--foreground); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.bp-deck__pile-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted-foreground); }
+.bp-deck__pile-label > svg { color: var(--deck-tone); }
+/* a drag toward a pile lights it: the slot lifts and takes the tone */
+.bp-deck[data-zone="left"] .bp-deck__pile[data-side="left"] .bp-deck__pile-slot,
+.bp-deck[data-zone="right"] .bp-deck__pile[data-side="right"] .bp-deck__pile-slot {
+  transform: scale(1.06); border-color: var(--deck-tone); background: var(--deck-tone-tint); box-shadow: 0 0 0 4px var(--deck-tone-tint);
+}
+/* the action row: round buttons under the card, each wearing the house
+   button's treatment (the lighter-top gradient, its edge, the control shadow)
+   in its own tone: the act is green, setting aside is orange, later is the
+   plain secondary face. The word sits under each (Bal, 2026-10-21). */
+/* the two edges behind the card reach 20px below it; the buttons start 36px
+   under those (Bal, 2026-10-21: the deck's bottom cards overlapped them;
+   2026-10-22: "more room around it, especially top and bottom") */
+.bp-deck__actions { display: flex; align-items: flex-start; justify-content: center; gap: 28px; flex: none; margin-top: 40px; }
+.bp-deck__act {
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  background: none; border: 0; padding: 0; cursor: pointer; font: inherit;
+  color: var(--muted-foreground); font-size: 12px; line-height: 16px; font-weight: 500;
+}
+.bp-deck__act-disc {
+  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 999px; corner-shape: round;
+  border: 1px solid var(--ctl-line); color: var(--ctl-ink);
+  background: linear-gradient(180deg, var(--ctl-face), var(--ctl-face-2));
+  box-shadow: 0 1px 2px rgba(10, 13, 18, 0.05);
+  transition: transform .18s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)), background .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.bp-deck__act[data-tone="primary"] { --deck-tone: var(--primary); }
+.bp-deck__act[data-tone="success"] { --deck-tone: var(--success); }
+.bp-deck__act[data-tone="warning"] { --deck-tone: var(--warning); }
+.bp-deck__act[data-tone="destructive"] { --deck-tone: var(--destructive); }
+.bp-deck__act[data-tone="primary"] .bp-deck__act-disc { color: var(--primary-foreground); }
+.bp-deck__act[data-tone="primary"] .bp-deck__act-disc,
+.bp-deck__act[data-tone="success"] .bp-deck__act-disc,
+.bp-deck__act[data-tone="warning"] .bp-deck__act-disc,
+.bp-deck__act[data-tone="destructive"] .bp-deck__act-disc {
+  color: var(--neutral-0); border-color: var(--deck-tone);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--deck-tone) 90%, white), color-mix(in srgb, var(--deck-tone) 90%, black));
+  box-shadow: var(--shadow-control, 0 2px 4px -1px rgba(10, 13, 18, 0.08));
+}
+.bp-deck__act[data-tone="primary"]:hover .bp-deck__act-disc,
+.bp-deck__act[data-tone="success"]:hover .bp-deck__act-disc,
+.bp-deck__act[data-tone="warning"]:hover .bp-deck__act-disc,
+.bp-deck__act[data-tone="destructive"]:hover .bp-deck__act-disc {
+  background: linear-gradient(180deg, var(--deck-tone), color-mix(in srgb, var(--deck-tone) 82%, black));
+  box-shadow: 0 8px 18px -8px var(--deck-tone);
+}
+.bp-deck__act[data-tone="neutral"]:hover .bp-deck__act-disc { border-color: var(--ctl-line-hover); background: linear-gradient(180deg, var(--ctl-face), var(--ctl-face-hover)); }
+.bp-deck__act:hover .bp-deck__act-disc, .bp-deck__act:focus-visible .bp-deck__act-disc { transform: translateY(-2px) scale(1.04); }
+.bp-deck__act:active .bp-deck__act-disc { transform: translateY(0.5px) scale(.98); }
+.bp-deck__act:hover, .bp-deck__act:focus-visible { color: var(--foreground); outline: none; }
+.bp-deck__act:disabled { opacity: .38; pointer-events: none; }
+/* the count ring: how many are left, the arc how far through */
+.bp-deck__ring { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; }
+.bp-deck__ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.bp-deck__ring circle { fill: none; stroke-width: 3.5; }
+.bp-deck__ring circle:first-child { stroke: var(--border); }
+.bp-deck__ring circle:last-child { stroke: var(--success); stroke-linecap: round; transition: stroke-dashoffset .5s var(--ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)); }
+.bp-deck__ring-n { font-size: 15px; line-height: 1; font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.bp-deck__empty { display: grid; place-items: center; width: 100%; min-height: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .bp-deck__card, .bp-deck__mini[data-depth="0"] { animation: none; }
+  .bp-deck__card, .bp-deck__card[data-settling], .bp-deck__ghost, .bp-deck__pile-slot, .bp-deck__mini, .bp-deck__stamp, .bp-deck__act-disc, .bp-deck__ring circle:last-child { transition: none; }
+}
+
+/* ============================================================================
+   Kbd (components/base/kbd.tsx): a key, the way the launcher's ⌘K hint draws
+   one. The rule lives in launcher.css (`.launcher__kbd, .bp-kbd`), so the two
+   can never drift.
+   ========================================================================== */

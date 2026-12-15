@@ -1,0 +1,30 @@
+/* ---- the fly-over: a task result lifting off the chat and landing on its
+   Context Engine row (created imperatively; the flight itself is a WAAPI
+   animation in portal.tsx — lift-off pop, fully opaque travel, absorbed only
+   ON the row). It carries the RESULT LINE itself — check + text at reading
+   size — so what flies is visibly the piece of information, not a tiny tag. ---- */
+.pv-fly {
+  position: fixed; z-index: 220;
+  display: flex; align-items: center; gap: 8px;
+  max-width: 340px; overflow: hidden;
+  padding: 10px 16px;
+  border-radius: 14px; corner-shape: superellipse(1.5);
+  border: 1px solid var(--border-strong);
+  background: var(--card); color: var(--foreground);
+  font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;
+  box-shadow: 0 16px 36px -8px rgba(10, 13, 18, 0.32);
+  pointer-events: none;
+}
+.pv-fly svg { flex: none; width: 17px; height: 17px; color: var(--success); }
+
+/* the LITTLE check flying over between the big result fly-overs (a ticked
+   checklist row, a bar milestone): same journey, smaller passenger — a round
+   green-check pip, bold enough to follow across the screen */
+.pv-fly--check {
+  gap: 0; padding: 8px;
+  border-radius: 999px; corner-shape: round;
+  border-color: color-mix(in srgb, var(--success) 45%, var(--card));
+  box-shadow: 0 12px 26px -8px rgba(10, 13, 18, 0.35);
+}
+.pv-fly--check svg { width: 20px; height: 20px; }
+

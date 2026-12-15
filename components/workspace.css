@@ -1,0 +1,451 @@
+/* ============================================================
+   WorkspaceShell — the promoted layout system.
+
+   Owns the 4-column animated grid, the card columns + headers, the
+   resizable gutters, and the responsive drawers. Everything with SUBSTANCE
+   (nav rows, the launcher, the chat panel, the agent identity, brand marks)
+   is a real DS component or demo-local content; this file only POSITIONS
+   them. Promoted verbatim from the Demo's st-* CSS (tokens already on the DS
+   roles), renamed to a ws- namespace so a layout metric changed here moves
+   BOTH the styleguide's Layout showcase and the Demo together — no drift.
+
+   Loaded via theme.css (@import), so every entry (styleguide + demo) gets it.
+
+   Class map:
+     .ws-shell            the grid root (WorkspaceShell)
+     .ws-col--{nav,sub,content,work}  grid placement (added by the shell)
+     .ws-col              a column card (LayoutColumn)   .ws-col--card / --canvas
+     .ws-col__hdr         a column header bar (ColumnHeader)   --flush = no hairline
+     .ws-col__title       a truncating header title (ColumnTitle)
+     .ws-col__body        a scrolling column body (ColumnBody)
+     .ws-col__foot        a column footer (ColumnFooter)   --divider = top hairline
+     .ws-navlist          a nav-row list (NavList; gap = --ws-row-gap)
+     .ws-resize           a drag-to-resize gutter handle
+     .ws-scrim            the compact drawer scrim
+     .ws-chat__*          the ChatPanel column internals (de-drifted from demo)
+   ============================================================ */
+
+:root {
+  /* the gap between nav rows — change once, every NavList moves together */
+  --ws-row-gap: 2px;
+  /* the uniform inset for content inside a navigational card (nav / sub-nav): content
+     starts this far below the header divider AND the same distance from the left, right,
+     and bottom — so every nav card lines its content up identically. One rule, one token. */
+  --ws-card-inset: 16px;
+}
+
+/* ---- the grid root ---- */
+.ws-shell {
+  --dur: 0.38s;
+  --ease: var(--ease-standard);
+  --hdr-h: 60px;
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  padding: 4px;
+  display: grid;
+  gap: 0;
+  /* explicit gap-tracks: a collapsed column leaves EXACTLY 4px; the workspace is a
+     FIXED chat width, not a 50/50 split. Every edge animates in one motion because
+     only ONE property (grid-template-columns) transitions. */
+  grid-template-columns:
+    var(--c-nav) 4px var(--c-sub) var(--g-sub) minmax(0, 1fr) var(--g-work) var(--c-work);
+  /* ONE row, pinned to the shell height (not content): minmax(0,1fr) makes the track
+     definite so each column's height:100% resolves and its body can actually scroll +
+     its footer pins to the bottom. Without this the single implicit row auto-sizes to
+     content, the columns grow past the viewport, and footers get pushed off-screen. */
+  grid-template-rows: minmax(0, 1fr);
+  /* --c-*-open are the user-resizable OPEN widths (dragged via the edge handles); the
+     collapse classes set --c-* directly, so they win when a panel is collapsed. */
+  --c-nav-open: 272px;
+  --c-sub-open: 272px;
+  --c-work-open: 420px;
+  --c-nav: var(--c-nav-open);
+  --c-sub: var(--c-sub-open);
+  --g-sub: 4px;
+  --g-work: 0px;
+  --c-work: 0px;
+  transition: grid-template-columns var(--dur) var(--ease);
+  /* the whole viewport fill is the page-background grey — the gaps around every card
+     AND the content pane. The content column is transparent (below), so it reads as
+     one continuous background with the white nav / sub / chat cards floating on it.
+     This is a step LIGHTER than --canvas, so Card trays/footers read as frames. */
+  background: var(--background);
+  color: var(--foreground);
+  overflow: hidden;
+}
+.ws-shell.is-nav-collapsed { --c-nav: 68px; }
+.ws-shell.is-sub-collapsed { --c-sub: 0px; --g-sub: 0px; }
+.ws-shell.is-work-open { --c-work: var(--c-work-open); --g-work: 4px; }
+.ws-shell.is-resizing { transition: none; } /* track the cursor 1:1 while dragging an edge */
+
+/* ---- resize handles: drag a gutter edge to resize the nav / sub / work panels ---- */
+.ws-resize {
+  grid-row: 1; align-self: stretch; justify-self: center;
+  position: relative; width: 12px; z-index: 40;
+  cursor: ew-resize; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.ws-resize::before {
+  content: ""; position: absolute; top: 50%; left: 50%; height: 64px; width: 2px;
+  transform: translate(-50%, -50%); border-radius: 2px; corner-shape: round;
+  background: transparent; transition: background 0.14s ease;
+}
+.ws-resize:hover::before,
+.ws-resize.is-dragging::before { background: color-mix(in srgb, var(--foreground) 22%, transparent); }
+.ws-resize.is-dragging::before { background: color-mix(in srgb, var(--foreground) 30%, transparent); }
+.ws-resize--nav { grid-column: 2; }
+.ws-resize--sub { grid-column: 4; }
+.ws-resize--work { grid-column: 6; }
+.ws-shell.is-nav-collapsed .ws-resize--nav { display: none; }
+.ws-shell.is-sub-collapsed .ws-resize--sub { display: none; }
+.ws-shell:not(.is-work-open) .ws-resize--work { display: none; }
+
+/* ---- column placement (added to each slot by the shell) ---- */
+.ws-col--nav { grid-column: 1; }
+.ws-col--sub { grid-column: 3; }
+.ws-col--content { grid-column: 5; }
+.ws-col--work { grid-column: 7; }
+/* a collapsed side column drops its border AND its white fill: at 0 width the 1px
+   borders can't shrink below 2px (border-box), and the card background would fill
+   that 2px as a visible white line on the grey canvas — so make it transparent too */
+.ws-shell.is-sub-collapsed .ws-col--sub { border-color: transparent; background: transparent; }
+/* A WORKSPACE WITH NO AGENT COLUMN AT ALL. Collapsed is a column you can
+   reopen; `hidden` here means the workspace never had one (the portal's V3
+   store, where the agent lives only in the launcher). It needs the explicit
+   rule because .ws-col sets display:flex, which out-specifies the UA
+   stylesheet's [hidden] { display: none } and would leave the column laid out
+   and its drawer still openable on compact widths. */
+.ws-col--sub[hidden] { display: none; }
+.ws-shell:not(.is-work-open) .ws-col--work { border-color: transparent; background: transparent; }
+
+/* ---- LayoutColumn ---- */
+.ws-col { min-width: 0; height: 100%; display: flex; flex-direction: column; }
+.ws-col--card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-col); corner-shape: superellipse(1.5);
+  overflow: hidden;
+}
+.ws-col--canvas {
+  position: relative;
+  /* transparent: the content pane has no fill of its own — it shows the shell's canvas
+     grey, so the whole background reads as one continuous fill (see .ws-shell). */
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-col); corner-shape: superellipse(1.5);
+}
+
+/* ---- ColumnHeader / ColumnTitle ----
+   padding + gap are deliberately NOT set here: workspace.css is unlayered and
+   would beat Tailwind utilities, so the composing surface supplies them (pl-5,
+   gap-2.5, …). Only the structural box + the bottom hairline live here. */
+.ws-col__hdr {
+  flex: none;
+  height: var(--hdr-h);
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ws-col__hdr::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 1px;
+  background: var(--border);
+}
+.ws-col__hdr--flush::after { display: none; }
+.ws-col__title {
+  flex: 1; min-width: 0; margin: 0;
+  font-size: 16px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.4;
+  color: var(--foreground);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---- ColumnBody / ColumnFooter ---- */
+.ws-col__body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+/* the content body is the containing block for a page that FILLS it instead
+   of scrolling in it (the Onboarding Map's user flow stage, 2026-10-11:
+   `position: absolute; inset: 0`); relative with no offsets moves nothing */
+.ws-col--content > .ws-col__body { position: relative; }
+/* RULE: the body of a navigational CARD (nav / sub-nav) is inset uniformly on every
+   side by --ws-card-inset, so its content starts the same distance below the header
+   divider as it sits from the left / right / bottom — every nav card lines up. Baked in
+   here (workspace.css is unlayered, so it wins) — callers no longer pass px-/pt- on a
+   nav-card body. The content-canvas column is .ws-col--canvas (not --card), so it's
+   excluded and keeps its own wide docs padding. */
+.ws-col--card > .ws-col__body { padding: var(--ws-card-inset); }
+/* ★ THE SCROLLBAR NEVER CHANGES THE ROWS' WIDTH (Bal, 2026-09-25: the Welcome
+   row and the dividers grew 8px whenever the nav stopped overflowing). The
+   house scrollbar is an 8px track (kit.css), and a track that comes and goes
+   with the overflow re-flowed every row under it. The gutter is reserved
+   always and taken OUT of the right inset, so the rows sit at the full width
+   in both states and the 2px thumb draws inside the inset when it shows. */
+.ws-col--card > .ws-col__body { scrollbar-gutter: stable; padding-right: calc(var(--ws-card-inset) - 8px); }
+/* the collapsed icon rail (68px) needs tighter sides so the 40px icons still
+   fit; there is no room to reserve a gutter in, so it keeps the flowing one */
+.ws-shell.is-nav-collapsed .ws-col--nav > .ws-col__body { padding-inline: 12px; scrollbar-gutter: auto; }
+/* ...and no track at all on the rail: 68px cannot hold 40px icons, 12px sides
+   AND an 8px track, so an overflowing rail shoved its icons 8px off centre.
+   It still scrolls; it just draws no thumb. */
+.ws-shell.is-nav-collapsed .ws-col--nav > .ws-col__body::-webkit-scrollbar { width: 0; }
+.ws-col__foot { flex: none; }
+.ws-col__foot--divider { border-top: 1px solid var(--border); }
+
+/* ---- NavList: a flex-col row list; the row gap is the shared token ---- */
+.ws-navlist { display: flex; flex-direction: column; gap: var(--ws-row-gap); padding-bottom: 4px; }
+
+/* ---- ChatPanel column internals (de-drifted out of demo.css: a DS component
+   must not depend on a styleguide-local stylesheet) ---- */
+.ws-chat__body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 20px 16px; }
+/* EVEN SIDES (Bal, 2026-10-11: "a larger gap on the right than on the left").
+   The house scrollbar is an 8px track (kit.css) that took its width out of the
+   thread whenever it overflowed, so the right side read 28 against the left's
+   20. The track is reserved always and taken OUT of the right padding, the
+   nav cards' rule: the gap is 20 on both sides, and the thin thumb draws
+   inside it when it shows. */
+.ws-chat__body { scrollbar-gutter: stable; padding-right: 12px; }
+.ws-chat__body .bp-bubble { padding: 9px 14px; }
+.ws-chat__foot { flex: none; padding: 16px; border-top: 1px solid var(--border); }
+/* the follow-up Send = the DS <Button revealLabel>, sized to the field height (42px
+   square at rest) so it lines up; on hover it grows "Send" out the LEFT of the icon. */
+.ws-chat__send.bp-reveal-label { width: 42px; height: 42px; }
+.ws-chat__send.bp-reveal-label.is-hover { width: auto; min-width: 42px; padding: 0 14px; }
+/* a pointer's hover only, and never narrower than at rest: see the notes on
+   .bp-reveal-label in kit.css */
+@media (hover: hover) { .ws-chat__send.bp-reveal-label:hover { width: auto; min-width: 42px; padding: 0 14px; } }
+
+/* ---- the compact drawer scrim (hidden on desktop) ---- */
+.ws-scrim { display: none; }
+
+/* ============================================================
+   RESPONSIVE: below 1024px the 4-col grid becomes a single full-width content
+   pane + off-canvas drawers ([client]-left opens the agent home; hamburger-right
+   opens the primary nav as a TOP sheet). Desktop >=1024px is untouched.
+   The compact top bar + its triggers (hamburger / agent button) live in the
+   content slot (demo content); this file owns the column -> drawer transforms.
+   ============================================================ */
+@media (max-width: 1023px) {
+  .ws-shell {
+    display: block;
+    height: 100vh; height: 100dvh;
+    transition: none;
+    --compact-hdr-h: 72px;
+  }
+  .ws-resize { display: none; }
+
+  /* content becomes a fixed full-screen pane */
+  .ws-col--content {
+    position: fixed; inset: 0;
+    border-radius: 0; border: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 1;
+  }
+
+  /* the two nav columns become off-canvas drawers */
+  .ws-col--nav, .ws-col--sub { position: fixed; z-index: 100; border-radius: 0; }
+  /* agent home = LEFT drawer */
+  .ws-col--sub {
+    top: 0; bottom: 0; left: 0;
+    width: min(86vw, 340px);
+    transform: translateX(-102%);
+    border-right: 1px solid var(--border);
+    transition: transform 0.34s var(--ease);
+  }
+  .ws-shell.is-agent-open .ws-col--sub { transform: translateX(0); }
+  /* primary nav = TOP sheet dropping from under the bar (fit-to-content) */
+  .ws-col--nav {
+    top: var(--compact-hdr-h); right: 0;
+    width: 100%; max-width: 420px;
+    max-height: 0; overflow: hidden;
+    border-bottom: 1px solid var(--border);
+    transition: max-height 0.34s var(--ease);
+  }
+  .ws-shell.is-nav-open .ws-col--nav { max-height: min(460px, calc(100dvh - var(--compact-hdr-h))); }
+  /* A CLOSED SHEET IS CLOSED. max-height:0 still paints the card's own top and
+     bottom hairlines plus the one added above, which stack into a stray ~2px
+     rule hanging under the compact bar on every preset. Found 2026-09-07 while
+     measuring the portal's V3 store at 900px. */
+  .ws-shell:not(.is-nav-open) .ws-col--nav { border-block-width: 0; }
+  /* the sheet drops its header (brand + toggle); body is fit-to-content, footer
+     splits off under the lists with a full-width hairline */
+  .ws-col--nav .ws-col__hdr { display: none; }
+  .ws-col--nav .ws-col__body { flex: none; overflow: visible; padding-top: 12px; }
+  .ws-col--nav .ws-col__foot { border-top: 1px solid var(--border); }
+
+  /* chat = full-screen sheet */
+  .ws-col--work {
+    position: fixed; inset: 0; z-index: 110;
+    width: auto; border-radius: 0;
+    transform: translateX(102%);
+    transition: transform 0.34s var(--ease);
+  }
+  .ws-shell.is-work-open .ws-col--work { transform: translateX(0); }
+
+  /* scrim */
+  .ws-scrim {
+    display: block; position: fixed; inset: 0; z-index: 99;
+    background: rgba(10, 12, 16, 0.28);
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+  }
+  .ws-shell.is-agent-open .ws-scrim { opacity: 1; pointer-events: auto; }
+  /* the nav TOP sheet is non-modal: its scrim drops below the bar so the hamburger stays live */
+  .ws-shell.is-nav-open .ws-scrim { opacity: 1; pointer-events: auto; top: var(--compact-hdr-h); }
+}
+
+@media (max-width: 639px) {
+  .ws-col--nav { max-width: none; }
+  .ws-col--sub { width: 90vw; max-width: 360px; }
+}
+
+/* ============================================================
+   SHARED WORKSPACE CHROME (promoted out of the Demo so the styleguide frame and
+   the Demo render the SAME parts): the sidebar brand mark, the agent-home
+   identity header, the travelling agent avatar + its content-header landing slot,
+   and the compact-bar triggers (hamburger / agent button). See the matching DS
+   components: brand-mark.tsx / agent-home-header.tsx / travelling-avatar.tsx /
+   compact-bar.tsx.
+   ============================================================ */
+
+/* ---- BrandMark: the sidebar brand (a squircle mark + the product name) ---- */
+.ws-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ws-brand__mark {
+  flex: none; width: 32px; height: 32px;
+  border-radius: 9px; corner-shape: superellipse(1.5);
+  background: var(--primary); color: var(--primary-foreground);
+  display: grid; place-items: center; font-weight: 800; font-size: 15px;
+}
+.ws-brand__name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; }
+/* client build: a logomark in the square mark slot in place of the letter (see
+   BrandMark); the name text renders beside it as usual */
+.ws-brand__mark-logo { flex: none; width: 32px; height: 32px; object-fit: contain; display: block; }
+/* a full wordmark asset (mark + name in one file) rides alone at the name's
+   height, left-aligned like the mark would be */
+.ws-brand__wordmark { flex: none; height: 24px; width: auto; max-width: 100%; object-fit: contain; display: block; }
+
+/* ---- AgentHomeHeader: the agent-identity header atop the agent-home column
+   (a travelling-avatar SLOT + name/role + a collapse toggle). The static
+   .ws-agent-hdr__av is shown only on compact, inside the drawer. Plain card
+   white — the gray-band and dark-inverted fills were both tried and retired. ---- */
+/* the header may grow tall (a Context Engine filling with rows): it yields to
+   the column body (which keeps a working minimum) and scrolls its own overflow
+   on short viewports; the identity row stays sticky so the travelling avatar's
+   slot never moves */
+.ws-agent-hdr {
+  flex: 0 1 auto; position: relative; min-height: 102px; background: var(--card);
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+}
+.ws-agent-hdr::-webkit-scrollbar { width: 0; height: 0; }
+.ws-agent-hdr ~ .ws-col__body { flex: 1 1 220px; min-height: 220px; }
+/* the divider under the header is an inset shadow (not an absolute ::after): it
+   stays on the box's bottom edge even when the header scrolls its overflow */
+.ws-agent-hdr { box-shadow: inset 0 -1px 0 0 var(--border); }
+/* the identity row: the positioning context for the absolute avatar slot / name /
+   toggle. Any header children (accordions) flow below it and grow the gray header.
+   Its height is tuned so the gap below the identity (to the first accordion) matches
+   the accordions' 16px left/right padding, for even spacing all around. */
+.ws-agent-hdr__idrow { position: sticky; top: 0; z-index: 2; height: 102px; flex: none; background: var(--card); }
+/* even inset: 16px left/right AND 16px below the last accordion (to the divider),
+   matching the ~16px gap the idrow leaves above the first accordion. */
+.ws-agent-hdr__extra { padding: 0 16px 16px; }
+/* docked identity avatar (open sub-nav header): sized a touch under the disc's full
+   width so it doesn't crowd the header; top nudged to keep its centre on the name */
+.ws-agent-hdr__slot { position: absolute; left: 16px; top: 18px; width: 68px; height: 70px; display: block; pointer-events: none; }
+/* disc = full width, bottom-anchored; lift by the canvas headroom (height - width) so the head overflows up */
+.ws-agent-hdr__av { display: none; position: absolute; left: 16px; top: 18px; width: 68px; height: auto; transform: translateY(calc(-100% + 68px)); }
+/* right: 48px keeps the name/role clear of the collapse toggle (right: 12px, ~32px
+   wide); a long custom name/role is clipped with an ellipsis rather than spilling
+   off the header edge. */
+.ws-agent-hdr__id {
+  position: absolute; left: 100px; right: 48px; top: 53.5px; transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: nowrap;
+}
+.ws-agent-hdr__id b, .ws-agent-hdr__id span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ws-agent-hdr__id b { font-weight: 700; font-size: 15px; line-height: 1.35; color: var(--foreground); }
+.ws-agent-hdr__id span { font-size: 13px; line-height: 1.35; color: var(--muted-foreground); }
+/* on the HEADER LINE: centred on --hdr-h like the nav column's own toggle, so
+   the two stand level whatever the header's height (Bal, 2026-10-07: the
+   system's header is 72 and this sat at a fixed 14px, 8px above the nav's) */
+.ws-agent-hdr__toggle { position: absolute; right: 12px; top: calc(var(--hdr-h, 60px) / 2 - 14px); }
+
+/* ---- TravellingAgentAvatar: ONE fixed PNG (a sibling of .ws-shell) that rAF-lerps
+   between the agent-home header slot and the content-header landing slot ---- */
+.ws-agent-av {
+  position: fixed; left: 0; top: 0; width: 76px; height: auto; z-index: 50;
+  display: block; object-fit: contain; pointer-events: none;
+}
+.ws-agent-av.is-clickable { pointer-events: auto; cursor: pointer; }
+/* tappable while seated (a quiet hook, no hover affordance: the cursor stays an arrow) */
+.ws-agent-av.is-tappable { pointer-events: auto; cursor: default; }
+@keyframes ws-av-wiggle {
+  0% { transform: rotate(0) scale(1); }
+  22% { transform: rotate(-8deg) scale(1.06); }
+  44% { transform: rotate(7deg) scale(1.06); }
+  66% { transform: rotate(-4deg) scale(1.04); }
+  84% { transform: rotate(2deg) scale(1.03); }
+  100% { transform: rotate(0) scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ws-agent-av.is-clickable:hover { animation: ws-av-wiggle 0.7s ease-in-out; }
+}
+/* the landing slot placed in the content header: grows to launcher size (51px) when
+   the agent home collapses, so the travelling avatar lands next to the title */
+.ws-agent-slot {
+  flex: none; width: 0; height: 40px; margin-right: 0; overflow: hidden; pointer-events: none;
+  transition: width var(--dur) var(--ease), margin var(--dur) var(--ease);
+}
+.ws-shell.is-sub-collapsed .ws-agent-slot { width: 51px; height: 51px; margin-left: -6px; margin-right: 8px; }
+
+/* ---- THE WAY BACK IS ONE TARGET (Bal, 2026-10-11): with the agent home
+   collapsed, the expand button (the nav's double chevron, pointing right)
+   stands to the right of the avatar, and the two are one hit area: hover
+   either and BOTH answer, the avatar wiggles and the chevrons pulse right.
+   The avatar is a fixed sibling of the shell riding over the slot, so the
+   pair is joined through body:has() rather than a shared parent. The button
+   arrives once the avatar has landed. ---- */
+.ws-agent-reopen { display: inline-flex; align-items: center; flex: none; }
+.ws-agent-reopen__btn { display: none !important; }
+.ws-shell.is-sub-collapsed .ws-agent-reopen { cursor: pointer; margin-right: 8px; }
+.ws-shell.is-sub-collapsed .ws-agent-slot { margin-right: 2px; }
+.ws-shell.is-sub-collapsed .ws-agent-reopen__btn { display: grid !important; animation: ws-reopen-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) 0.36s backwards; }
+@keyframes ws-reopen-in { from { opacity: 0; transform: translateX(-6px) scale(0.85); } }
+/* no outline on its hover (Bal, 2026-10-11): the chevrons pulse and the
+   avatar wiggles, and that is the whole answer */
+.ws-agent-reopen__btn, .ws-agent-reopen__btn:hover, .ws-agent-reopen__btn:active { border-color: transparent !important; background: transparent !important; }
+body:has(.ws-agent-av.is-clickable:hover) .ws-agent-reopen__btn .bp-icon-btn__ic,
+.ws-agent-reopen:hover .ws-agent-reopen__btn .bp-icon-btn__ic { color: var(--ctl-icon-on); }
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.ws-shell.is-sub-collapsed .ws-agent-reopen:hover) .ws-agent-av.is-clickable { animation: ws-av-wiggle 0.7s ease-in-out; }
+  body:has(.ws-agent-av.is-clickable:hover) .ws-agent-reopen__btn .bp-icon-btn__ic,
+  .ws-agent-reopen:hover .ws-agent-reopen__btn .bp-icon-btn__ic { animation: bp-arrow-r 0.42s ease-in-out 2; }
+}
+
+/* ---- compact-bar triggers (hidden on desktop): the hamburger opens the primary-nav
+   TOP sheet; the agent button opens the agent-home LEFT drawer ---- */
+.ws-hamburger, .ws-agentbtn { display: none; }
+
+@media (max-width: 1023px) {
+  /* the content header is the 72px compact bar; its travelling-avatar slot + the
+     travelling avatar hide (columns are drawers now); the drawer shows a static av */
+  .ws-col--content .ws-col__hdr { height: var(--compact-hdr-h); }
+  .ws-agent-slot { display: none; }
+  .ws-agent-av { display: none; }
+  .ws-agent-hdr__av { display: block; }
+  .ws-agent-hdr__toggle { display: none; } /* a drawer can't collapse */
+
+  .ws-hamburger { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; border-radius: 10px; corner-shape: superellipse(1.5); }
+  .ws-hamburger:hover { background: var(--fill); }
+  .ws-hamburger svg { width: 24px; height: 24px; display: block; overflow: visible; }
+  .ws-hamburger line { transform-box: view-box; transform-origin: 12px 12px; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+  .ws-hamburger .l1 { transform: translateY(-3.5px); }
+  .ws-hamburger .l2 { transform: translateY(3.5px); }
+  .ws-shell.is-nav-open .ws-hamburger .l1 { transform: rotate(45deg); }
+  .ws-shell.is-nav-open .ws-hamburger .l2 { transform: rotate(-45deg); }
+
+  .ws-agentbtn { display: inline-grid; place-items: center; flex: none; padding: 0; margin-left: -2px; margin-right: 4px; border: 0; background: transparent; cursor: pointer; }
+  .ws-agentbtn img { width: 51px; height: auto; display: block; object-fit: contain; }
+}
+
+/* the chat panel's LEAD (2026-10-11): what a conversation is about, at the
+   top of the thread, a turn's gap above the first message */
+.ws-chat__body .bp-chat__lead { margin-bottom: 20px; }
+.ws-chat__body .bp-chat__lead:last-child { margin-bottom: 0; }

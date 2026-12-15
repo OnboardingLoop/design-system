@@ -1,0 +1,257 @@
+/* ============================================================
+   The Onboarding Loop System
+   theme.css  ·  the Tailwind v4 layer
+
+   This is what a Tailwind/shadcn product imports. It pulls in
+   Tailwind, the animation utilities, and our raw tokens, then
+   bridges the tokens into Tailwind's theme namespace so utility
+   classes (bg-primary, rounded-md, text-muted-foreground…) resolve
+   to OL brand. tokens.css remains the single source of truth.
+   ============================================================ */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./tokens.css";
+@import "./components/kit.css";
+@import "./components/report.css";
+@import "./components/chat.css";
+@import "./components/launcher.css";
+@import "./components/workspace.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------
+   Kit-parity tokens. The ported Blueprint components reference
+   these names the same way the vanilla kit reads --bp-*. Values
+   mirror tokens/contract.css, neutralized to the OL brand:
+   --bp-accent -> --primary, --bp-surface -> --card, tints derived
+   from --primary. Two border weights (kit --bp-border faint vs
+   --bp-border-strong crisp); the motion easings carry verbatim.
+   ------------------------------------------------------------ */
+:root {
+  /* Neutral surfaces/borders now live in tokens.css (the --neutral-* scale +
+     the layout roles --surface/--canvas/--border/--edge). These are the few
+     kit-only aliases that still need a name here, pointed at the roles so they
+     tint with the brand and stay in sync. */
+  --fill: var(--canvas);          /* kit --n-fill: hover / soft fill == the canvas grey */
+  --dash: var(--neutral-300);     /* dashed ring on an unchecked item */
+  --done-foreground: var(--icon); /* completed, struck-through label */
+  /* live font picker overrides this; falls back to Inter */
+  --font-family: "Inter", system-ui, -apple-system, sans-serif;
+  /* motion (kit contract, carried verbatim) */
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.68, -0.55, 0.27, 1.55);
+  --ease-back: cubic-bezier(0.68, -0.6, 0.32, 1.6);   /* ease-in-out-back: bounce in + out */
+  --dur-snap: 0.3s;
+
+  /* ------------------------------------------------------------
+     Control family — the locked-down globals every button-family
+     sibling shares (Button, IconButton, NavItem, dropdown triggers,
+     menu rows, checkbox rows, the in-menu search field). Change one
+     of these and every sibling moves together. The individual
+     siblings tweak only what is genuinely different (shape, chrome).
+     ------------------------------------------------------------ */
+  --ctl-radius: var(--radius-lg);  /* 24 — buttons + menu rows + triggers + search + nav rows */
+  --ctl-h: 34px;                   /* THE control height: a button, an input, a select, a trigger, a nav row */
+  --ctl-h-sm: 32px;                /* the small control (Button sm, a segment beside it) */
+  --ctl-h-lg: 42px;                /* the large control (the sign-up card's CTA, a segment beside it) */
+  --ctl-hover: var(--background);  /* quiet hover fill == the (lighter) page background */
+  --ctl-selected: var(--canvas);   /* selected fill == the canvas grey, a step DARKER than hover */
+  --ctl-outline: var(--border);    /* selected-row outline == the card border */
+  --ctl-icon: var(--icon);         /* a leading/standalone icon reads LIGHTER than the label */
+  --ctl-icon-on: var(--primary);   /* on hover / when current it lights up to the BRAND color */
+
+  /* ------------------------------------------------------------
+     --bp-* bridge. The Agent tier ports kit/chat.css nearly verbatim
+     (bubbles, thinking, the elapsed divider, the staggered build-out +
+     line-reveal keyframes) so both the static components and the live
+     conversation engine emit the exact same `bp-` markup the kit does.
+     These aliases let that ported CSS resolve against the React tokens
+     instead of the vanilla contract. Values mirror tokens/contract.css,
+     neutralized; the chat bubble greys match the starter-layout slice. */
+  --bp-accent: var(--primary);
+  --bp-accent-tint: var(--accent-tint);
+  --bp-surface: var(--card);
+  --bp-surface-foreground: var(--foreground);
+  --bp-surface-muted: var(--text-muted); /* the elapsed divider + "ME" avatar text */
+  --bp-border: var(--border);
+  --bp-border-strong: var(--border-strong);
+  --bp-bubble-bg: var(--canvas);        /* the bot output bubble (near-white canvas grey) */
+  --bp-bubble-border: var(--border);
+  --bp-gray-100: var(--subtle);         /* the initials-avatar fill, a step darker than the bubble */
+  --bp-bubble-user-bg: color-mix(in srgb, #000 3%, var(--bp-bubble-bg));  /* a shade darker than the bot's */
+  --bp-msg-name: var(--neutral-800);    /* the sender name in a message head */
+  --bp-msg-meta: var(--icon);           /* the role + timestamp */
+  /* semantic success (the launcher's positive-green notif state); theme-adaptive */
+  --bp-success: var(--success);
+  --bp-success-tint: var(--success-tint);
+  /* THE POSITIVE-CONFIRMATION FILL (the toast that says something worked).
+     Success green by default, and that is the rule for every demo: positive is
+     a semantic tone, so a blue or orange brand still confirms in green.
+     ONE exception, and it is a deploy-level override, never a component fork: a
+     brand that is ITSELF green ([client]) sets this to its own green, because two
+     greens a few degrees apart on the same screen read as a mistake rather than
+     as a distinction (Bal, 2026-08-27: "it looks like a muddier green"). A
+     client record asks for it with positiveTone: "brand". */
+  --notif-positive: var(--bp-success);
+  --bp-shadow: var(--shadow-card);    /* the launcher card's soft 3-layer elevation */
+  --bp-radius: var(--radius-lg);      /* 24 — control radius (chatbar, thinking) */
+  --bp-radius-btn: var(--radius-lg);  /* 24 — bubble corners match the buttons */
+  --bp-ease-back: var(--ease-back);
+  --bp-ease-emphasized: var(--ease-emphasized);
+  --bp-dur-snap: var(--dur-snap);
+}
+.dark {
+  /* Neutral roles + borders come from tokens.css .dark. These are the kit
+     aliases that need a dark-specific value: on dark, hover/selected LIFT with
+     a translucent white instead of taking the (darker) canvas grey. */
+  --fill: rgba(255, 255, 255, 0.06);
+  --ctl-hover: rgba(255, 255, 255, 0.06);
+  --ctl-selected: rgba(255, 255, 255, 0.06);
+  --ctl-outline: rgba(255, 255, 255, 0.12);
+  /* --ctl-icon-on inherits var(--primary) from :root — brand color on hover/current */
+  --dash: rgba(255, 255, 255, 0.22);
+  /* chat bubbles + head go translucent-on-dark so they read on the slate canvas */
+  --bp-surface-muted: rgba(255, 255, 255, 0.5);
+  --bp-bubble-bg: rgba(255, 255, 255, 0.05);
+  --bp-bubble-border: rgba(255, 255, 255, 0.10);
+  --bp-bubble-user-bg: rgba(255, 255, 255, 0.09);
+  --bp-gray-100: rgba(255, 255, 255, 0.08);
+  --bp-msg-name: rgba(255, 255, 255, 0.82);
+  --bp-msg-meta: rgba(255, 255, 255, 0.44);
+}
+
+@theme inline {
+  /* Colours — map Tailwind's --color-* to our semantic tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-dash: var(--dash);
+  --color-done: var(--done-foreground);
+  --color-accent-tint: var(--accent-tint);
+  --color-fill: var(--fill);       /* hover/soft fill (kit --n-fill) */
+  --color-canvas: var(--canvas);   /* the grey content canvas (kit --n-canvas) */
+
+  /* Layout roles — the readable vocabulary (bg-surface, text-icon, border-edge…) */
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-edge: var(--edge);
+  --color-icon: var(--icon);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  /* The ordered neutral scale, if you need a raw step (bg-neutral-100…) */
+  --color-neutral-0: var(--neutral-0);
+  --color-neutral-25: var(--neutral-25);
+  --color-neutral-50: var(--neutral-50);
+  --color-neutral-100: var(--neutral-100);
+  --color-neutral-200: var(--neutral-200);
+  --color-neutral-300: var(--neutral-300);
+  --color-neutral-400: var(--neutral-400);
+  --color-neutral-500: var(--neutral-500);
+  --color-neutral-600: var(--neutral-600);
+  --color-neutral-700: var(--neutral-700);
+  --color-neutral-750: var(--neutral-750);
+  --color-neutral-800: var(--neutral-800);
+  --color-neutral-900: var(--neutral-900);
+  --color-neutral-950: var(--neutral-950);
+
+  /* Fonts — --font-family is themeable (the styleguide's live font picker sets it) */
+  --font-sans: var(--font-family, "Inter", system-ui, -apple-system, sans-serif);
+  --font-heading: var(--font-family, "Inter", system-ui, -apple-system, sans-serif);
+
+
+  /* ★ RADIUS + TYPE ARE SKIN-DRIVEN (2026-10-06), the way the brand hue and the
+     typeface already are (--brand → --primary, --font-family → --font-sans): each
+     value here is `var(--skin-<token>, <the house number>)`, so Tailwind inlines
+     exactly that into `rounded-*` and `text-*`. Nothing reads differently until
+     a scope sets the skin input (a client's look under html[data-client="…"],
+     a styleguide picker), and then every utility AND every stylesheet rule
+     moves together, because tokens.css resolves --radius-* / --text-* through
+     the same inputs. Why the inputs are separate names and not the tokens
+     themselves: a site scope may set a TOKEN for its own rules (.ol-web keeps
+     --radius-lg at 18px for the web kit), and a utility must not start reading
+     that; the skin input is the one knob that means "the whole system". */
+  /* Radius scale → Tailwind rounded-* (values mirror tokens.css).
+     Kit mapping: controls + sidebar nav rows (button/input/select/menu/nav) =
+     rounded-lg 24; small badges / calendar cells / composer = rounded-sm 12;
+     cards/headers/surface = rounded-xl 24. */
+  --radius-sm: var(--skin-radius-sm, 0.75rem);     /* 12 — small badges, calendar cells, composer */
+  --radius-md: var(--skin-radius-md, 0.75rem);     /* 12 */
+  --radius-lg: var(--skin-radius-lg, 1.5rem);      /* 24 — controls + nav rows */
+  --radius-surface: var(--skin-radius-surface, 1.5rem); /* 24: the surface well inside a content card (= the control radius) */
+  --radius-xl: var(--skin-radius-xl, 1.5rem);      /* 24: cards / content-card frame */
+
+  /* Type scale → Tailwind text-* (mirror tokens.css). base = 14px, the kit's
+     default control/body/label size; xs 12 is captions only. */
+  --text-xs: var(--skin-text-xs, 0.75rem);    /* 12 */
+  --text-sm: var(--skin-text-sm, 0.8125rem);  /* 13 */
+  --text-base: var(--skin-text-base, 0.875rem); /* 14 — default */
+  --text-md: var(--skin-text-md, 1rem);       /* 16 */
+  --text-lg: var(--skin-text-lg, 1.125rem);   /* 18 */
+  --text-xl: var(--skin-text-xl, 1.375rem);   /* 22 */
+  --text-2xl: var(--skin-text-2xl, 1.75rem);   /* 28 */
+  --text-3xl: var(--skin-text-3xl, 2.25rem);   /* 36 */
+
+  /* Elevation → Tailwind shadow-* (kit values). xs = the faint lift on a
+     content-card surface; control = raised buttons / dropdowns; pop =
+     popovers/menus (hard edge); card = 3-layer soft. */
+  --shadow-xs: 0 1px 2px 0 rgb(10 13 18 / 0.05);
+  --shadow-control: 0 2px 4px -1px rgb(10 13 18 / 0.08);
+  --shadow-pop: 0 2px 8px rgb(10 13 18 / 0.22), 0 0 0 1px rgb(10 13 18 / 0.04);
+  --shadow-card: 0 12px 16px -4px rgb(10 13 18 / 0.08), 0 4px 6px -2px rgb(10 13 18 / 0.03), 0 2px 2px -1px rgb(10 13 18 / 0.04);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    corner-shape: var(--corner-shape); /* 50%-smoothing squircle in Chromium; rounded fallback elsewhere */
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-base;
+  }
+}
+
+/* ------------------------------------------------------------
+   ★ A PHONE NEVER ZOOMS INTO A FIELD (Bal, 2026-09-18: tapping the site
+   dock's composer on an iPhone was "very disorienting"). iOS Safari zooms
+   the whole page in when you tap into a field whose text is under 16px, and
+   it stays zoomed after the keyboard goes away. Every field in the system is
+   set at 14 (text-base) or 13, so every one of them did it.
+
+   So on a touch screen a field's text is 16px, whatever its component sets.
+   `!important` because this is a floor the platform imposes, not a style: it
+   has to beat every component's own size, and launcher.css's composer rule is
+   unlayered and more specific than anything that could sit here. Nothing in
+   the system sets a field LARGER than 16, so nothing is shrunk by it.
+
+   The other half of that bug (the keyboard sliding up over the composer) is
+   the launcher engine's: see typingBand() in launcher-engine.ts.
+   ------------------------------------------------------------ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}

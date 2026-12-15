@@ -1,0 +1,376 @@
+/* ============================================================
+   The Onboarding Loop System
+   tokens.css  ·  the single source of truth for color roles.
+
+   THREE TIERS, read top to bottom:
+     1. NEUTRAL SCALE  --neutral-0 … --neutral-950, ordered light→dark.
+        One ramp. Every step derives its hue + chroma from the brand
+        (--tint-source) via relative color, so a grey brand stays pure
+        grey and a coloured brand leans the whole ramp a hair toward it.
+        L (lightness) is fixed per step, so the Neutral look is identical
+        to before — only the *hue* responds to the brand.
+     2. LAYOUT ROLES   readable names that map to the interface
+        (--surface, --canvas, --border, --edge, --icon, --text…). This is
+        the vocabulary to reach for. Each points at one scale step.
+     3. SHADCN ALIASES the classic contract (--card, --muted, --accent…)
+        kept so Tailwind utilities (bg-card, text-muted-foreground) keep
+        resolving. Each is just an alias of a role or scale step.
+   Status/utility hues (green/red/amber/blue) are the ONLY chroma the
+   system carries on purpose; they live untouched below the neutrals.
+   ============================================================ */
+
+:root {
+  /* === TIER 0 · brand ink + tint source ============================
+     --ink is the one literal the whole neutral system leans on: it is
+     --primary by default AND the default --tint-source. The styleguide
+     (or a product) overrides --primary with a brand hex; paste a hex into
+     --tint to steer the greys somewhere else (e.g. a warm complement to a
+     cool brand). A grey ink → chroma 0 everywhere → dead-neutral greys. */
+  --ink: #262626;
+  --tint-source: var(--tint, var(--primary));
+  --tint-strength: 0.1;   /* share of the brand's chroma the greys carry. 0 = pure neutral */
+
+  /* === TIER 1 · neutral scale (light → dark) ======================= */
+  --neutral-0:   #ffffff;  /* pure white — the ONE neutral that never tints (keeps cards white on any brand) */
+  --neutral-12:  oklch(from var(--tint-source) 0.988 calc(c * var(--tint-strength)) h);  /* #fbfbfb  page bg — a step lighter than the canvas/tray */
+  --neutral-25:  oklch(from var(--tint-source) 0.976 calc(c * var(--tint-strength)) h);  /* #f7f7f7  canvas / tray / hover */
+  --neutral-50:  oklch(from var(--tint-source) 0.955 calc(c * var(--tint-strength)) h);  /* #f0f0f0  subtle    */
+  --neutral-100: oklch(from var(--tint-source) 0.934 calc(c * var(--tint-strength)) h);  /* #e9e9e9  border    */
+  --neutral-200: oklch(from var(--tint-source) 0.895 calc(c * var(--tint-strength)) h);  /* #dcdcdc  edge      */
+  --neutral-300: oklch(from var(--tint-source) 0.855 calc(c * var(--tint-strength)) h);  /* #cfcfcf  line      */
+  --neutral-400: oklch(from var(--tint-source) 0.805 calc(c * var(--tint-strength)) h);  /* #bfbfbf            */
+  --neutral-500: oklch(from var(--tint-source) 0.716 calc(c * var(--tint-strength)) h);  /* #a3a3a3  icon      */
+  --neutral-600: oklch(from var(--tint-source) 0.657 calc(c * var(--tint-strength)) h);  /* #919191            */
+  --neutral-700: oklch(from var(--tint-source) 0.556 calc(c * var(--tint-strength)) h);  /* #737373  meta      */
+  --neutral-750: oklch(from var(--tint-source) 0.510 calc(c * var(--tint-strength)) h);  /* #666666  text-muted*/
+  --neutral-800: oklch(from var(--tint-source) 0.372 calc(c * var(--tint-strength)) h);  /* #404040            */
+  --neutral-900: oklch(from var(--tint-source) 0.269 calc(c * var(--tint-strength)) h);  /* #262626  text      */
+  --neutral-950: oklch(from var(--tint-source) 0.213 calc(c * var(--tint-strength)) h);  /* #191919            */
+
+  /* === TIER 2 · layout roles (the readable vocabulary) =============
+     Surfaces & lines — the greys you can point at in the layout:      */
+  --surface:     var(--neutral-0);    /* cards, panels, menus, popovers              */
+  --canvas:      var(--neutral-25);   /* app background  +  row / control hover fill */
+  --subtle:      var(--neutral-50);   /* quiet fills: secondary button, muted chip   */
+  --border:      var(--neutral-100);  /* hairline: card / divider / selected-row ring*/
+  --edge:        var(--neutral-200);  /* crisp control edge: field / button / menu   */
+  /* Text & icons: */
+  --icon:        var(--neutral-500);  /* leading icons  +  section headers           */
+  --text-muted:  var(--neutral-750);  /* secondary + meta text                       */
+  --text:        var(--neutral-900);  /* body ink                                    */
+
+  /* --- Brand primitives kept as aliases so legacy --ol-* refs resolve --- */
+  --ol-white:       var(--neutral-0);
+  --ol-ivory-light: var(--neutral-25);
+  --ol-ivory:       var(--neutral-50);
+  --ol-ivory-dark:  var(--neutral-100);
+  --ol-cloud-light: var(--neutral-400);
+  --ol-cloud:       var(--neutral-600);
+  --ol-cloud-dark:  var(--neutral-750);
+  --ol-slate-light: var(--neutral-800);
+  --ol-slate:       var(--neutral-900);
+  --ol-slate-dark:  var(--neutral-950);
+  --ol-black:       #000000;
+  --ol-book-cloth:  #cc785c;   /* legacy warm; not in the neutral system */
+  --ol-kraft:       #d4a27f;
+  --ol-manilla:     #ebdbbc;
+
+  /* --- Status + utility (engine set) — the only intentional hues ---
+
+     SUCCESS AND WARNING ARE A MATCHED PAIR and have to look like one: they sit
+     side by side constantly (a metric up vs down, a good chip vs a watch chip),
+     and if one of them is weaker the board reads as broken rather than as two
+     states. Warning was #dba659 — oklch L .759 C .113 H 75 — which is a light,
+     yellow-leaning amber: two full steps lighter than the green and sitting at a
+     mustard hue, so beside it the green looked vivid and it looked, in Bal's
+     words, "like a grey orange" (2026-08-27).
+
+       success  #4e9961   L .620  C .113  H 150
+       warning  #d97230   L .660  C .150  H  50
+
+     They are not identical numbers on purpose. Orange carries more chroma than
+     green before it reads as saturated, so matching C exactly (#ba723e) comes
+     out brown; +.037 of chroma and +.04 of lightness is where the two read at
+     the same WEIGHT. This is a true orange at H 50, not the retired terracotta
+     brand colour (H 40, half the chroma) — semantic state hues are utility, and
+     the brand is still the neutral ramp. --- */
+  --ol-success: #4e9961;
+  --ol-warning: #d97230;
+  --ol-error: #b45e55;
+  --ol-info: #3e7bb7;
+  --ol-success-tint: #d8f8e2;
+  --ol-warning-tint: #ffe8d9;   /* the same tint lightness, re-hued to match */
+  --ol-error-tint: #ffe9e5;
+  --ol-info-tint: #e2f0ff;
+  --ol-focus: #61aaf2;
+
+  /* === TIER 3 · shadcn aliases (keep Tailwind utilities resolving) === */
+  /* The PAGE background is one step lighter than --canvas, so the Card tray /
+     header / footer (which stay on --canvas) read as one step DARKER than the
+     background: a visible frame, with the white surface wells raised above both. */
+  --background:         var(--neutral-12);
+  --foreground:         var(--text);
+  --card:               var(--surface);
+  --card-foreground:    var(--text);
+  --popover:            var(--surface);
+  --popover-foreground: var(--text);
+  /* The brand. --brand is written by the app when a color is chosen and is
+     UNSET for the system's own neutral brand, which falls back to --ink. Dark
+     mode consumes --brand-lift instead (see .dark), so one chosen color yields
+     both a light-mode and a dark-mode primary; nothing is picked twice. */
+  --primary:            var(--brand, var(--ink));
+  --primary-foreground: var(--neutral-0);
+  --secondary:          var(--subtle);
+  --secondary-foreground: var(--text);
+  --muted:              var(--subtle);       /* == secondary, by design now */
+  --muted-foreground:   var(--text-muted);
+  --accent:             var(--subtle);       /* neutral hover/active fill for menus */
+  --accent-foreground:  var(--text);
+  --destructive:        var(--ol-error);
+  --destructive-foreground: var(--neutral-0);
+  --success: var(--ol-success);
+  --warning: var(--ol-warning);
+  --info: var(--ol-info);
+
+  /* --- Status tints — pale fills for badges/alerts (match the hand hues) --- */
+  --success-tint: var(--ol-success-tint);
+  --warning-tint: var(--ol-warning-tint);
+  --destructive-tint: var(--ol-error-tint);
+  --info-tint: var(--ol-info-tint);
+
+  /* --- Chart palette (neutral ramp; book-cloth deliberately excluded) --- */
+  --chart-1: var(--neutral-900);
+  --chart-2: var(--neutral-750);
+  --chart-3: var(--neutral-600);
+  --chart-4: var(--neutral-400);
+  --chart-5: var(--neutral-100);
+
+  /* --- Chart CATEGORICAL palette — for part-to-whole + multi-entity series
+     (donut, stacked, discrete categories). A curated, harmonious set validated
+     with the data-viz method: worst adjacent CVD ΔE 9.1 light / 8.4 dark
+     (≥8 target), worst adjacent normal-vision ΔE 19.6 / 19.3 (≥15 floor), on the
+     white / #262626 surfaces charts render on. Assign in FIXED order, never
+     cycled; color follows the entity, not its rank. Single-series + comparison
+     charts use the brand hue below instead, so they re-skin with the client. --- */
+  --chart-cat-1: #2a78d6;  /* blue    */
+  --chart-cat-2: #008300;  /* green   */
+  --chart-cat-3: #e87ba4;  /* magenta */
+  --chart-cat-4: #eda100;  /* amber   */
+  --chart-cat-5: #1baf7a;  /* aqua    */
+  --chart-cat-6: #eb6834;  /* orange  */
+
+  /* Brand-hue series: the current period / single series carries the brand
+     (neutral ink by default; a client brand once re-skinned). --chart-compare is
+     a lighter same-hue step for the comparison period; --chart-track is the quiet
+     unfilled well behind bars + rings; grid / axis are the recessive chrome. */
+  --chart-brand:   var(--primary);
+  --chart-brand-2: color-mix(in oklab, var(--primary) 58%, var(--surface));  /* gradient far end */
+  --chart-compare: color-mix(in oklab, var(--primary) 55%, var(--surface));
+  --chart-track:   var(--subtle);
+  --chart-grid:    var(--border);
+  --chart-axis:    var(--edge);
+  /* the sequential ramp's OKLCH lightness endpoints (DistributionChart et al):
+     bright → deep left-to-right; dark mode raises the deep end so the last
+     steps stay legible against the dark surface (its own steps, not a flip) */
+  --chart-ramp-hi: 0.78;
+  --chart-ramp-lo: 0.36;
+
+  --border-strong: var(--edge);              /* crisp control edge (alias of --edge) */
+  --input:  var(--edge);                     /* field border */
+  --ring:   var(--neutral-750);              /* neutral focus ring */
+
+  /* === Control face — the raised shell shared by the secondary button, the
+     select / dropdown trigger, the launcher pill and the calendar nav.
+     It is defined as a RELATIONSHIP, not a color: the control sits one step
+     LIGHTER than the surface it rests on, with a faint top-to-bottom gradient
+     and ink that reads against itself. Light mode makes that the lightest thing
+     on the page; .dark mirrors it (see below) so the same lift survives, instead
+     of the shell staying white and out-shouting the primary button. === */
+  --ctl-face:          var(--neutral-0);     /* gradient top                  */
+  --ctl-face-2:        var(--neutral-25);    /* gradient bottom               */
+  --ctl-face-hover:    var(--neutral-50);    /* hover gradient bottom         */
+  --ctl-face-press:    var(--neutral-100);   /* active gradient bottom        */
+  --ctl-line:          var(--neutral-200);   /* resting edge                  */
+  --ctl-line-hover:    var(--neutral-300);
+  --ctl-ink:           var(--neutral-900);   /* label on the control face     */
+  --ctl-ink-quiet:     var(--neutral-700);   /* tertiary / ghost label        */
+  --ctl-outline:       rgba(17,24,39,.16);   /* tertiary / ghost outline      */
+  --ctl-outline-hover: rgba(17,24,39,.22);
+  --ctl-wash:          rgba(17,24,39,.04);   /* tertiary / ghost hover fill   */
+  --ctl-wash-strong:   rgba(17,24,39,.07);
+  /* brand-tinted selection fill (nav-active, selected card). Carries the brand
+     on purpose; a grey brand yields a light grey. */
+  --accent-tint: color-mix(in srgb, var(--primary) 12%, white);
+
+  /* --- Type --- */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text-xs: var(--skin-text-xs, 0.75rem);
+  --text-sm: var(--skin-text-sm, 0.8125rem);
+  --text-base: var(--skin-text-base, 0.875rem);
+  --text-md: var(--skin-text-md, 1rem);
+  --text-lg: var(--skin-text-lg, 1.125rem);
+  --text-xl: var(--skin-text-xl, 1.375rem);
+  --text-2xl: var(--skin-text-2xl, 1.75rem);
+  --text-3xl: var(--skin-text-3xl, 2.25rem);
+  --tracking-3xl: -0.03em;
+  --tracking-2xl: -0.03em;
+  --tracking-xl: -0.02em;
+  --tracking-lg: -0.015em;
+  --tracking-md: -0.01em;
+  --tracking-base: 0;
+
+  /* --- Spacing (4px base) --- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* --- Radius ---
+     ★ THE SKIN INPUTS (2026-10-06). Every radius and type-size token below
+     resolves through `var(--skin-<token>, <house value>)`, and theme.css inlines
+     the same expression into Tailwind's rounded-* / text-* utilities. So a
+     scope that sets `--skin-radius-lg` (a client's look under
+     html[data-client="…"], a styleguide picker) moves every stylesheet rule
+     AND every utility at once, and a scope that sets the TOKEN itself
+     (.ol-web keeps --radius-lg at 18px for the web kit) still moves only its
+     own rules, as it always did. Same shape as --brand → --primary and
+     --font-family → --font-sans: an input with a house default behind it. */
+  --radius-sm: var(--skin-radius-sm, 0.75rem);  /* 12 — small badges, calendar cells, composer */
+  --radius: var(--skin-radius-md, 0.75rem);     /* 12 */
+  --radius-lg: var(--skin-radius-lg, 1.5rem);   /* 24 — controls + sidebar nav rows */
+  --radius-xl: var(--skin-radius-xl, 1.5rem);   /* 24 — cards / content-card frame */
+  /* The content card's two corners, CONCENTRIC (Bal, 2026-09-05 — 36/30 read as
+     too extreme). The surface takes the CONTROL radius, so a card well and a
+     button beside it are cut to the same curve; the tray is that plus its own
+     4px gutter, which is exactly what keeps the two curves parallel — the gap
+     between them stays 4px the whole way round the corner instead of pinching.
+     Change one and you must change the other by the same amount. */
+  --radius-card:    var(--skin-radius-card, 1.75rem);     /* 28: the content-card frame (outer tray) = surface + 4px gutter */
+  --radius-surface: var(--skin-radius-surface, 1.5rem);   /* 24: the white surface well inside a card = --radius-lg, the control radius */
+  /* The ROLE radii (2026-10-06): the few corners a shared stylesheet used to
+     write as a number. Each is named for the job the corner does, so a skin
+     can move one job at a time; the values are exactly what the rules carried. */
+  --radius-col:  var(--radius-xl); /* 24: a workspace column card (the nav, the agent, the chat) */
+  --radius-row:  14px;             /* a bordered row inside a card (a tool to connect, a list row) */
+  --radius-mark: 11px;             /* the icon mark that leads such a row */
+  --radius-tile: 16px;             /* an empty state's tile */
+  --corner-shape: superellipse(1.5); /* 50% corner smoothing (= Figma 50% / iOS feel); the squircle keyword = 100% */
+
+  /* --- Measure ---
+     THE HOUSE CONTENT COLUMN, and the only place the number lives. It used to be
+     declared on `:is(.ol-web, .hm-web)` in components/web/web.css, which put it
+     out of reach of everything that is not one of the two marketing sites — so
+     the product demos carried their own hard-coded 1152px and the system had two
+     measures. Declared here it is inherited by the sites, the styleguide, the
+     demos and any product that imports theme.css: change it once, everything
+     moves. The sites derive their side padding from it (pad = (page - content)/2)
+     rather than restating a width. See CONSISTENCY.md §4. */
+  --content: 1072px;
+
+  /* --- Shadows --- */
+  --shadow-xs: 0 1px 2px 0 rgb(10 13 18 / .05);  /* the faint lift on a card surface (offset 1, blur 2, 5% black) */
+  --shadow-sm: 0 1px 3px rgba(25,25,25,.06), 0 1px 2px rgba(25,25,25,.04);
+  --shadow-card: 0 2px 8px rgba(25,25,25,.05), 0 12px 28px -16px rgba(25,25,25,.18);
+  --shadow-lift: 0 18px 46px -22px rgba(25,25,25,.34), 0 2px 8px rgba(25,25,25,.06);
+}
+
+/* --- Dark theme: same roles + scale, remapped lightness. The neutral scale
+   stays absolute (0 = white … 950 = near-black); the ROLES flip to dark
+   steps. Surfaces still take the brand's subtle lean via relative color;
+   borders stay translucent white so they read on any dark surface. --- */
+.dark {
+  --ink: #f7f7f7;   /* dark brand ink → --primary is light */
+
+  /* the sequential ramp gets its own dark steps: the deep end lifts clear of
+     the #262626 surface */
+  --chart-ramp-hi: 0.82;
+  --chart-ramp-lo: 0.47;
+
+  --surface:     #262626;   /* cards stay a pure neutral slate; only canvas + lines take the tint */
+  --canvas:      oklch(from var(--tint-source) 0.213 calc(c * var(--tint-strength)) h);  /* slate-dark */
+  --subtle:      oklch(from var(--tint-source) 0.372 calc(c * var(--tint-strength)) h);  /* slate-light*/
+  --border:      rgba(255,255,255,.10);
+  --edge:        rgba(255,255,255,.16);
+  --icon:        oklch(from var(--tint-source) 0.657 calc(c * var(--tint-strength)) h);  /* cloud      */
+  --text-muted:  oklch(from var(--tint-source) 0.720 calc(c * var(--tint-strength)) h);
+  --text:        oklch(from var(--tint-source) 0.965 calc(c * var(--tint-strength)) h);  /* ivory-light*/
+
+  --background:         var(--canvas);
+  --foreground:         var(--text);
+  --card:               var(--surface);
+  --card-foreground:    var(--text);
+  --popover:            var(--surface);
+  --popover-foreground: var(--text);
+  /* the SAME brand, lifted to read off the dark canvas (and to carry dark ink).
+     --brand-lift is written alongside --brand and clears with it, so the neutral
+     brand keeps its own near-white --ink rather than being dragged down to 0.78. */
+  --primary:            var(--brand-lift, var(--ink));
+  --primary-foreground: oklch(from var(--tint-source) 0.213 calc(c * var(--tint-strength)) h);
+  --secondary:          var(--subtle);
+  --secondary-foreground: var(--text);
+  --muted:              var(--subtle);
+  --muted-foreground:   var(--icon);
+  --accent:             var(--subtle);
+  --accent-foreground:  var(--text);
+  --destructive: var(--ol-error);
+  --destructive-foreground: var(--neutral-0);
+  --success: var(--ol-success);
+  --warning: var(--ol-warning);
+  --info: var(--ol-info);
+  --chart-1: var(--text);
+  --chart-2: var(--neutral-400);
+  --chart-3: var(--neutral-600);
+  --chart-4: var(--neutral-750);
+  --chart-5: var(--subtle);
+  /* categorical: the same six hues re-stepped for the dark surface (#262626),
+     validated as a set — not an automatic flip of the light values */
+  --chart-cat-1: #3987e5;  /* blue    */
+  --chart-cat-2: #008300;  /* green   */
+  --chart-cat-3: #d55181;  /* magenta */
+  --chart-cat-4: #c98500;  /* amber   */
+  --chart-cat-5: #199e70;  /* aqua    */
+  --chart-cat-6: #d95926;  /* orange  */
+
+  /* THE BRAND-HUE CHART SERIES HAS TO BE RESTATED HERE, and the reason is a
+     custom-property rule that bites exactly once: `--chart-track: var(--subtle)`
+     on :root is SUBSTITUTED AT :root and the resolved value inherits. So when
+     `.dark` is the root element these re-derive for free, and when `.dark` is a
+     SUBTREE — a dark panel on a light page — every one of them keeps the light
+     value it was frozen with. That is how the Fit Check's dark report column
+     ended up drawing near-white meter tracks on a dark card (2026-08-28).
+
+     Same expressions as :root, so this is a no-op wherever dark is the root and
+     a fix wherever it is not. Anything added to that block in the shape
+     `--x: var(--y)` where `.dark` changes `--y` needs a twin here. */
+  --chart-brand:   var(--primary);
+  --chart-brand-2: color-mix(in oklab, var(--primary) 58%, var(--surface));
+  --chart-compare: color-mix(in oklab, var(--primary) 55%, var(--surface));
+  --chart-track:   var(--subtle);
+  --chart-grid:    var(--border);
+  --chart-axis:    var(--edge);
+  --border-strong: var(--edge);
+  --input:  rgba(255,255,255,.14);
+  --ring:   var(--neutral-400);
+  --accent-tint: color-mix(in srgb, var(--primary) 22%, transparent);
+
+  /* the control face, mirrored: still a step LIGHTER than the surface it sits
+     on (--surface is 0.269), still a faint top-lit gradient, but now carrying
+     light ink. Same relationship as light mode, opposite polarity. */
+  --ctl-face:          oklch(from var(--tint-source) 0.345 calc(c * var(--tint-strength)) h);
+  --ctl-face-2:        oklch(from var(--tint-source) 0.310 calc(c * var(--tint-strength)) h);
+  --ctl-face-hover:    oklch(from var(--tint-source) 0.378 calc(c * var(--tint-strength)) h);
+  --ctl-face-press:    oklch(from var(--tint-source) 0.285 calc(c * var(--tint-strength)) h);
+  --ctl-line:          rgba(255,255,255,.16);
+  --ctl-line-hover:    rgba(255,255,255,.26);
+  --ctl-ink:           var(--text);
+  --ctl-ink-quiet:     var(--text-muted);
+  --ctl-outline:       rgba(255,255,255,.16);
+  --ctl-outline-hover: rgba(255,255,255,.26);
+  --ctl-wash:          rgba(255,255,255,.06);
+  --ctl-wash-strong:   rgba(255,255,255,.10);
+}

@@ -1,0 +1,961 @@
+/* ============================================================
+   The Onboarding Loop System — components/launcher.css
+   The agent LAUNCHER: one fixed card + one persistent floating agent
+   PNG that MORPH between six states (default / input / modal / saving /
+   notif / coach) plus the coach-mark spotlight overlay. Ported nearly
+   verbatim from slices/starter-layout (the source of truth), remapped
+   from the slice's --n- / --bp- tokens onto the React design tokens.
+
+   This is the shell + morph CSS only — the geometry/FLIP, block
+   build-in/out sequencing, spotlight, timer rings and saving fill are
+   driven imperatively by launcher-engine.ts (mirrors convo-engine.ts).
+   The modal body reuses the real DS components (Input / Select /
+   Choices / Button); only the launcher-specific chrome lives here.
+
+   Foundational build-out/in law: ONE element, one movement — the card +
+   avatar travel + resize on --bp-ease-back; each state's parts build in
+   staggered (bp-anim-rise) and reverse-build out quicker (bp-anim-out).
+   ============================================================ */
+
+/* ---- backdrop: blurs (does NOT dim) the content region behind the modal.
+   The engine sizes it to the live region rect + rounds it to the panel's 24px
+   squircle, so the surrounding chrome stays sharp; its blur fades in/out. ---- */
+.launcher-backdrop {
+  position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 90;
+  background: rgba(248, 248, 250, 0.14);
+  border-radius: 24px; corner-shape: superellipse(1.5);
+  -webkit-backdrop-filter: blur(0px); backdrop-filter: blur(0px);
+  opacity: 0; pointer-events: none;
+  transition: -webkit-backdrop-filter 0.42s ease, backdrop-filter 0.42s ease, opacity 0.42s ease;
+}
+.launcher-backdrop.is-on {
+  opacity: 1; pointer-events: auto;
+  -webkit-backdrop-filter: blur(7px) saturate(1.02); backdrop-filter: blur(7px) saturate(1.02);
+}
+.dark .launcher-backdrop { background: rgba(10, 12, 16, 0.28); }
+
+/* ---- the card ---- */
+.launcher {
+  position: fixed; left: 0; top: 0; z-index: 95; box-sizing: border-box;
+  width: auto; height: 68px;
+  border: 1px solid var(--border);
+  border-radius: 34px; corner-shape: superellipse(1.5);
+  background: var(--card);
+  box-shadow: var(--bp-shadow);
+  font-family: var(--font-family);
+  overflow: visible; cursor: pointer;
+  /* ★ THE LAUNCHER DOES NOT INTERPOLATE `auto` (2026-09-18). Both marketing
+     scopes set `interpolate-size: allow-keywords` page-wide for their
+     accordions, and it inherits. The engine MEASURES by setting the card's
+     height to `auto` for one synchronous read (measureBlockH), and under
+     allow-keywords the browser took that read as the transition's starting
+     point: every keystroke in the composer collapsed the card to its 2px
+     border and grew it back over 0.16s, so the field jumped up and down as
+     you typed (Bal, on the OL dock; the demo never showed it because the
+     styleguide leaves the default). The launcher was built on the default,
+     so it takes it back for its whole subtree. Anything inside that wants
+     `height: auto` to animate declares it on itself, as the [client]
+     booker's `.hm-sched-swap` already does. */
+  interpolate-size: numeric-only;
+}
+/* the coach tooltip is a surface, not a button: the hand cursor belongs only
+   to its Next / Previous buttons */
+.launcher[data-state="coach"] { cursor: default; }
+/* busy (a long build's progress bar in the pill): not an entry point, no hand */
+.launcher[data-busy][data-state="default"] { cursor: default; }
+/* the morph transition (duration + easing) is set inline per-move by the engine:
+   default<->input is a quick .3s snap, the long moves are a bounce-free ease-in-out */
+.launcher.is-hidden { opacity: 0; pointer-events: none; }
+/* before the engine's first placement the card is still at left:0/top:0 —
+   invisible until it has been docked, so an SSR host never flashes it in the
+   corner (the engine stamps data-placed in createLauncher). */
+.launcher:not([data-placed]) { opacity: 0; pointer-events: none; }
+.launcher[data-state="input"],
+.launcher[data-state="modal"],
+.launcher[data-state="saving"],
+.launcher[data-state="notif"] { cursor: default; }
+
+/* persistent avatar: absolute card child (never inside a clipped block), breaks out
+   the top-left; travels + resizes with the card on the same bounce. Always a
+   standalone floating PNG, never in a disc. */
+.launcher__av {
+  position: absolute; left: 14px; top: 8px; width: 51px; height: auto;
+  display: block; pointer-events: none;
+  /* ABOVE the active block (z 3): the modal header carries a fill now, and at
+     equal z the later-DOM block would paint over the avatar. */
+  z-index: 4;
+  /* the disc is the bottom width x width square of the canvas (the head overflows
+     up), so lift by the canvas headroom (height - width) to seat the disc centred,
+     head breaking out the top; works for any headroom ([client] 11/75, [client] 18/82) */
+  --av-w: 51px; width: var(--av-w);
+  transform: translateY(calc(-100% + var(--av-w)));
+}
+/* A RECORDED avatar is a SQUARE, not the drawn avatars' tall canvas: its disc
+   fills the frame instead of sitting at the bottom of it with the head breaking
+   out the top. So the lift above resolves to zero on its own (height == --av-w)
+   and all it needs is the disc. `object-fit: cover` because a recording's frame
+   is not guaranteed square; `corner-shape: round` because the web layer
+   superellipses every corner on the page and a squircled 50% radius is not a
+   circle — circles stay circles. */
+/* `.launcher .` and not the bare class: the web layer superellipses EVERY corner
+   on the page (`.ol-web *`, one class of specificity), and a squircled 50% radius
+   is not a circle. Two classes wins it back. */
+.launcher .launcher__av--disc {
+  height: var(--av-w); object-fit: cover;
+  border-radius: 50%; corner-shape: round;
+}
+
+/* ---- THE AGENT AS A TEAM: one face at rest, five fanned on hover ----
+   Everything above still applies — this IS `.launcher__av`, so it travels
+   between the states on the same transition. What changes is its shape: a row
+   rather than a single canvas, so it sizes off its height (the base transform's
+   `-100% + --av-w` resolves to 0 for a box exactly --av-w tall) and lets its
+   width follow the faces.
+
+   THREE MEASUREMENTS, and each one is derived rather than typed:
+
+   · --lch-face is the ART'S BOX. These PNGs are standalone floating avatars (the
+     house rule) whose cream circle is inset ~7.9% inside a square canvas with
+     the head breaking out of the top, so the VISIBLE disc is only 84% of the
+     box. `--lch-face: 61px` is what puts that disc back at the 51px the single
+     drawn avatar wore (Bal, 2026-09-08: "make him the proper size, the size that
+     he was") — a 51px box would have drawn a 43px face.
+   · --lch-face-in is that transparent margin, so `left` and the composer's inset
+     are measured off the disc's own edge and not off the canvas's. Without it
+     everything downstream sits ~5px right of where the single avatar sat.
+   · --lch-in is the composer's left inset: the disc's left edge (14px, the
+     avatar's own) + the fanned row's visible width + a 12px gap to the field. */
+.launcher {
+  /* ★ 51px since 2026-10-07: the expert portraits were re-cut to the avatar
+     canvas (the disc flush, no margins: DEMO-PLAYBOOK "Agent avatar canvas"),
+     so the box IS the disc now, as it is for every other avatar. 61px boxes
+     held 51px discs; 51px boxes hold the same discs, and the same lap. */
+  --lch-face: 51px;
+  --lch-step: 32px;
+  --lch-faces: 5;
+  --lch-face-in: 0px;
+}
+.launcher.is-team {
+  /* the visible width of the fan: the last disc's right edge, less the first's left */
+  --lch-facerow: calc((var(--lch-faces) - 1) * var(--lch-step) + var(--lch-face) - 2 * var(--lch-face-in));
+  --lch-in: calc(14px + var(--lch-facerow) + 12px);
+}
+/* pulled left by the art's own margin, so the DISC starts where the single
+   avatar's drawing started */
+.launcher.is-team .launcher__av { left: calc(14px - var(--lch-face-in)); }
+.launcher__faces { display: flex; width: auto; height: var(--av-w); --av-w: var(--lch-face); }
+/* CENTRE THE ROW IN THE RESTING PILL. The single avatar is a TALL canvas whose
+   drawing runs above its disc, so `top: 8px` plus the canvas-headroom lift seats
+   it centred; a square row has no headroom, so that same 8px left it sitting
+   9px high (measured). Half the card, less half a face — off the card's own
+   height, so it stays centred while the height animates through the morph. */
+.launcher.is-team[data-state="default"] .launcher__faces { top: calc(50% - var(--lch-face) / 2); }
+.launcher__face {
+  position: relative; display: block;
+  width: var(--lch-face); height: var(--lch-face); flex: none;
+  margin-right: calc(var(--lch-step) - var(--lch-face));
+}
+.launcher__face:last-child { margin-right: 0; }
+/* no clip and no ring: the drawing brings its own circle, and a second one
+   drawn around it would cut the head off the top of every face. The art sits
+   on the avatar canvas (the disc flush at the bottom, the head above it), so
+   it is seated by its BOTTOM at its own height, never stretched into the
+   square: that was the "stretched widthwise" Bal saw on 2026-10-07 once the
+   portraits were cut to that canvas. */
+.launcher__face img { position: absolute; left: 0; bottom: 0; display: block; width: 100%; height: auto; }
+
+/* THE FAN. At rest every face but the lead is parked on the lead's seat and
+   invisible; opening the card slides them out from behind him, each one a beat
+   later than the one before. It is a transition on the SAME elements, not two
+   sets that swap — the build-out/in law — and it runs on the card's own
+   `data-state`, so it is part of the morph rather than a second animation with
+   its own timing to keep in step. */
+@media (prefers-reduced-motion: no-preference) {
+  .launcher.is-team .launcher__face {
+    transition:
+      transform 0.42s var(--bp-ease-back, cubic-bezier(0.34, 1.4, 0.5, 1)) calc(var(--i) * 26ms),
+      opacity 0.26s ease calc(var(--i) * 26ms);
+  }
+}
+.launcher.is-team[data-state="default"] .launcher__face {
+  transform: translateX(calc(var(--i) * var(--lch-step) * -1));
+}
+/* the lead stays; the rest are behind him and unseen until the card opens */
+.launcher.is-team[data-state="default"] .launcher__face:not(:first-child) { opacity: 0; }
+
+/* A HEADER BAND HAS ROOM FOR A PERSON, NOT A CROWD: the modal, notif and coach
+   states keep ONE face, and it is the one whose NAME the band carries — the
+   `speaker`, which is not always the face on the pill. Falls back to the first
+   face when no one is flagged. */
+.launcher[data-state="modal"] .launcher__face:not(:first-child),
+.launcher[data-state="notif"] .launcher__face:not(:first-child),
+.launcher[data-state="coach"] .launcher__face:not(:first-child) { display: none; }
+.launcher[data-state="modal"] .launcher__faces:has([data-speaker]) .launcher__face,
+.launcher[data-state="notif"] .launcher__faces:has([data-speaker]) .launcher__face,
+.launcher[data-state="coach"] .launcher__faces:has([data-speaker]) .launcher__face { display: none; }
+.launcher[data-state="modal"] .launcher__faces .launcher__face[data-speaker],
+.launcher[data-state="notif"] .launcher__faces .launcher__face[data-speaker],
+.launcher[data-state="coach"] .launcher__faces .launcher__face[data-speaker] { display: block; }
+.launcher.is-team[data-state="modal"] .launcher__faces { --av-w: var(--av-modal-w); --lch-face: var(--av-modal-w); }
+
+/* seat the avatar on the header's 24px inset (matching the body's padding),
+   vertically centered in the taller header band.
+
+   These two are VARIABLES because the header's name row aligns to them (see
+   .launcher__mherotop): the avatar's visible DISC is the bottom --av-w square of
+   the canvas (the head overflows above it, hence the translateY above), so the
+   disc's centre sits at `top + av-w/2` — NOT at the middle of the image box. Any
+   row that should read as centred on the avatar has to be centred on that. */
+/* the composer's control height: the field's outer box AND the send button are
+   this tall, and the avatar centres on it. One token so the three cannot drift. */
+/* the composer's frame: --lch-pad is the card's own inset, --lch-in the deeper
+   LEFT inset that clears the avatar. The action row breaks back out to --lch-pad
+   (see .launcher__actions), so the two have to be tokens rather than literals. */
+.launcher { --av-modal-top: 13px; --av-modal-w: 46px; --lch-ctl: 42px; --lch-pad: 16px; --lch-in: 74px; }
+.launcher[data-state="modal"] .launcher__av {
+  left: 24px; top: var(--av-modal-top); --av-w: var(--av-modal-w);
+}
+/* INPUT: the avatar sits ON THE COMPOSER'S LINE — its disc centred on the field
+   and the send button, which are both --lch-ctl tall and top-aligned in that row.
+   `--composer-top` is measured in launcher.tsx, because where that row starts
+   moves with the quick-action row above it and with any staged attachment chips.
+
+   POSITIONED BY `top`, DELIBERATELY. The transform on .launcher__av is written so
+   that a top-positioned avatar lands its visible DISC exactly at `top`; anchoring
+   to the card's BOTTOM instead puts the disc a canvas-headroom (height - width)
+   further down than the offset says, which is how it ended up ~9px low, level with
+   the footnote rather than the field (Bal, 2026-09-07). */
+.launcher[data-state="input"] .launcher__av {
+  top: calc(var(--composer-top, 0px) + (var(--lch-ctl) - var(--av-w)) / 2);
+  bottom: auto;
+}
+
+/* the engine's MEASURE pass (measureBlockH): a part mid build-in is still riding
+   its 14px rise, and scrollHeight would count that as height. `!important` is
+   what beats a running animation; the class lives for one synchronous read. */
+.launcher.is-measuring [data-seq] { transform: none !important; }
+
+/* content blocks: absolute fill, only the active one shows; each clips its own
+   overflow so nothing spills during the morph (the avatar sits ABOVE these). */
+.launcher__block {
+  position: absolute; inset: 0; overflow: hidden; border-radius: inherit;
+  display: none; flex-direction: column; z-index: 1;
+}
+.launcher[data-state="default"] .launcher__default { display: flex; z-index: 3; }
+.launcher[data-state="input"]   .launcher__input   { display: flex; z-index: 3; }
+.launcher[data-state="modal"]   .launcher__modal   { display: flex; z-index: 3; }
+.launcher[data-state="saving"]  .launcher__saving  { display: flex; z-index: 3; }
+.launcher[data-state="notif"]   .launcher__notif   { display: flex; z-index: 3; }
+.launcher[data-state="coach"]   .launcher__coach   { display: flex; z-index: 3; }
+/* the outgoing block stays visible (under the incoming) while it reverse-builds out */
+.launcher__block.is-leaving { display: flex; z-index: 2; }
+
+/* ---- DEFAULT: identical box to INPUT; "Ask <agent>" + ⌘K where the field + send are ---- */
+.launcher__default { flex-direction: row; align-items: center; gap: 10px; padding: 0 16px 0 70px; }
+.launcher__cta { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+/* matches the DS text-base (14px) so the standalone LauncherPill and the full
+   Launcher's resting state read identically (both render <LauncherResting>) */
+.launcher__ask { font-weight: 600; font-size: 14px; line-height: 1; color: var(--foreground); letter-spacing: -0.01em; }
+/* ONE key badge for the system (2026-10-21): the launcher's ⌘K and the house
+   <Kbd> (components/base/kbd.tsx) share this rule */
+.launcher__kbd, .bp-kbd {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; padding: 0 9px;
+  border: 1px solid var(--border-strong); border-radius: 12px; corner-shape: superellipse(1.5);
+  font-weight: 500; font-size: 12px; line-height: 1; color: var(--bp-surface-muted);
+}
+/* the ⌘K hint's seat, holding a caller's own node (the house <StatusBadge>).
+   No chrome of its own: whatever is handed in brings its own. */
+.launcher__badge { flex: none; display: inline-flex; align-items: center; }
+/* the resting pill clears ONE face — the lead — because that is all it shows.
+   It is the same 70px the single avatar had: the disc's left edge at 14, the
+   disc, then the 5px the pill always gave it. */
+.launcher.is-team .launcher__default {
+  padding-left: calc(14px + var(--lch-face) - 2 * var(--lch-face-in) + 5px);
+}
+
+/* ---- INPUT: the real composer (field + send), grows UP to 3 lines ---- */
+/* the two inner gaps (avatar->field via padding-left, field->send via composer gap)
+   are ~half the launcher's 16px frame padding, so the composer reads evenly spaced
+   rather than crowding the avatar and over-spacing the send button. */
+.launcher__input { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px var(--lch-pad) 12px var(--lch-in); }
+/* staged chips stack full-width, each ending flush with the FIELD's right
+   edge (the 42px send + 8px gap sit beyond it) */
+.launcher__attachrow { display: flex; flex-direction: column; gap: 6px; padding-right: 50px; }
+/* The quick-action row above the field. It spans the WHOLE card, out over the
+   send button's column, and its buttons split that width evenly (Bal,
+   2026-09-07): three labels of different lengths hugging their text read as
+   three unrelated things, and a row of equal buttons reads as one set of
+   choices. Equal flex basis also means a button cannot change size on hover,
+   whatever grows inside it. */
+/* IT RUNS THE WHOLE CARD, edge to edge (Bal, 2026-09-07): the row breaks back
+   out of the block's avatar inset to the card's own padding, so the first button
+   starts where the card does and the last ends where it does. It clears the
+   avatar without covering it — the disc is centred on the COMPOSER row, which
+   starts 10px below this one. */
+.launcher__actions { display: flex; gap: 8px; margin-left: calc(var(--lch-pad) - var(--lch-in)); }
+.launcher__action { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+/* THE FOOTNOTE under the field. `.launcher__input` already insets its left edge
+   past the avatar (74px), so a block in that flow starts exactly where the field
+   does; the only thing it must clear is the send button's column on the right.
+   The card is bottom-docked, so making room for this raises everything above it
+   rather than pushing anything down. */
+/* IT IS AN ASTERISK, NOT A SENTENCE (Bal, 2026-09-07). One short caveat, set
+   smaller and lighter than any other text in the card, so it registers without
+   ever competing with the field it sits under. */
+.launcher__note {
+  margin: 0;
+  padding-right: 50px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: color-mix(in oklab, var(--muted-foreground) 68%, transparent);
+}
+
+/* the drop-up panel is the caller's whole content, so the popup gives up its
+   own padding and lets the panel inside own its edges */
+.launcher__menu { min-width: 0; border: 0; background: transparent; box-shadow: none; }
+.launcher__composer { min-width: 0; display: flex; align-items: flex-start; gap: 8px; }
+.launcher__field { flex: 1; min-width: 0; }
+.launcher__field-control {
+  display: block; border: 1px solid var(--border-strong);
+  border-radius: 16px; corner-shape: superellipse(1.5); background: var(--card);
+  transition: border-color 0.15s ease;
+}
+.launcher__field-control:focus-within { border-color: var(--primary); }
+/* auto-growing composer input: starts as one line, grows upward up to 3 lines, then
+   scrolls its own overflow (hiding the earliest lines). */
+textarea.launcher__input-field {
+  resize: none; display: block; width: 100%; box-sizing: border-box;
+  height: auto; min-height: 40px; max-height: 80px; line-height: 20px;
+  padding: 10px 14px; overflow-y: auto; scrollbar-width: none;
+  border: none; background: transparent; outline: none;
+  color: var(--foreground); font-weight: 400; font-size: 14px; line-height: 20px;
+}
+/* a placeholder is lighter than real text, so it never reads as typed (Bal,
+   2026-10-13; the same mix as the base Input / Textarea) */
+textarea.launcher__input-field::placeholder { color: color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+textarea.launcher__input-field::-webkit-scrollbar { width: 0; height: 0; }
+/* the Send button = the DS <Button revealLabel> (secondary). Size it to the field
+   height (a 42px square at rest, matching the composer field's outer height) so they
+   line up; on hover it expands and the kit .bp-reveal-label grows "Send" out to the
+   LEFT of the icon. Overrides the kit reveal-label's default 34px rest width. */
+.launcher__send.bp-reveal-label { width: var(--lch-ctl); height: var(--lch-ctl); }
+.launcher__send.bp-reveal-label.is-hover { width: auto; min-width: var(--lch-ctl); padding: 0 14px; }
+/* a pointer's hover only, and never narrower than at rest: see the notes on
+   .bp-reveal-label in kit.css */
+@media (hover: hover) { .launcher__send.bp-reveal-label:hover { width: auto; min-width: var(--lch-ctl); padding: 0 14px; } }
+/* the Send starts disabled (empty input). The rise reveal ends at opacity 1, then the
+   animation clears and the element snaps back to its disabled .45 — a visible flash.
+   Keep the DISABLED Send at .45 through its reveal so it reads disabled from frame one. */
+.launcher__send:disabled.bp-anim-rise { animation-name: bp-rise-in-dim; }
+@keyframes bp-rise-in-dim {
+  0% { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 0.45; transform: translateY(0); }
+}
+
+/* ---- MODAL: header (icon + title + close) + a body of real DS fields ---- */
+/* the block scrolls its own overflow (only when the engine caps its height to a
+   short viewport — see geom("modal")); overflow lives on the block, NOT the flex
+   body, so it never collapses during the engine's 0-height measure pass. The
+   scrollbar is width:0 — the global 8px gutter (kit.css *::-webkit-scrollbar)
+   would inset every row from the right edge and cut the header divider short. */
+.launcher__modal { padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+.launcher__modal::-webkit-scrollbar { width: 0; height: 0; }
+/* the header (.launcher__mhead) wears the content-canvas gray with breathing
+   room above/below the avatar; its horizontal insets match the body's 24px so
+   header and content edges line up (title clears the avatar via padding-left).
+   It is ONE element that MORPHS into the hero band (.launcher__mhero, below)
+   when a message swaps in place: fill, ink, padding and layout ease while the
+   parts inside build out / in. */
+.launcher__mhead {
+  display: flex; align-items: center; gap: 8px;
+  padding: 22px 24px 22px 78px; border-bottom: 1px solid var(--border);
+  background: var(--background);
+  flex: none; overflow: hidden; box-sizing: border-box;
+  transition: background-color 0.42s cubic-bezier(.4,0,.2,1), color 0.3s ease, padding 0.42s cubic-bezier(.4,0,.2,1), border-color 0.3s ease, height 0.42s cubic-bezier(.4,0,.2,1);
+}
+.launcher__mhdricon { flex: none; width: 20px; height: 20px; display: grid; place-items: center; color: var(--foreground); }
+.launcher__mhdricon svg { width: 100%; height: 100%; }
+.launcher__mtitle { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--foreground); }
+/* the close is the DS <IconButton icon="x" motion="rotate"> (see launcher.tsx) */
+
+/* ---- the SETUP-HERO header (message.setup): the filled onboarding band —
+   brand fill, inverted ink, the engine's avatar overlapping its top-left, then
+   the title and the completed progress + count pill. Saved as a DS header
+   option for milestone/celebration modals. ---- */
+.launcher__mhead.launcher__mhero {
+  flex-direction: column; align-items: stretch; gap: 10px;
+  /* --mhero-pad-top is the band's own top inset; the name row above offsets
+     itself by the difference between it and the avatar's top, so a seat can set
+     any padding it likes and the row still lands on the avatar's centre. */
+  --mhero-pad-top: 14px;
+  padding: var(--mhero-pad-top) 20px 18px 24px;
+  background: var(--primary);
+  color: var(--background);
+  border-bottom-color: transparent;
+}
+/* the name/role row rides BESIDE the avatar, so it is centred on the avatar's
+   DISC, not on the band's padding box. Taking the disc's own top and size makes
+   that exact and self-maintaining: the row spans the disc, so `align-items:
+   center` lands the name, the role and the close on the disc's centre line. It
+   was ~5px low before, because the row was centred in whatever the band's top
+   padding left it. */
+/* the bare band (launcher.tsx `heroBare`): the name row alone, on the same
+   inset top and bottom, so the avatar, the name and the close sit on the
+   band's centre line (Bal, 2026-10-07: they rode 7px high over an empty copy
+   block that still took its gap and the deeper bottom padding) */
+.launcher__mhead.launcher__mhero--bare { gap: 0; padding-bottom: var(--mhero-pad-top); }
+.launcher__mherotop {
+  display: flex; align-items: center; gap: 8px;
+  min-height: var(--av-modal-w); padding-left: 54px;   /* clears the engine avatar at left:24 */
+  margin-top: calc(var(--av-modal-top) - var(--mhero-pad-top, 14px));
+}
+.launcher__mheroname {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  font-size: 15px; font-weight: 700; letter-spacing: -0.01em;
+}
+.launcher__mherorole { font-size: 13px; font-weight: 500; opacity: 0.72; }
+/* the close inverts on the band (kit.css .bp-icon-btn--inverse; set in launcher.tsx) */
+.launcher__mherotitle {
+  margin: 0; font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em;
+}
+/* the doodle Lottie + message, riding IN the band.
+
+   ★ THE RULE FOR A DOODLE IN A COLOURED HEADER (Bal, 2026-08-28). Every doodle
+   exposes `.primary` (outline) / `.secondary` (fill). Anywhere else in the system
+   the fill is the BRAND at 80% — but a header band is already painted the brand,
+   so brand-on-brand is an invisible fill and the drawing reads as a bare outline.
+   On a colour band the pair is the band's own foreground instead: the ink at 80%,
+   the fill at 20%. A light line drawing with a soft knock-out, on any brand,
+   without the seat knowing which brand it is. */
+.launcher__mheromsg { display: flex; align-items: center; gap: 14px; }
+.launcher__mheromsg p {
+  margin: 0; min-width: 0; flex: 1;
+  font-size: 14px; line-height: 1.55; font-weight: 500; opacity: 0.92;
+}
+/* the hero pattern: a headline, then the copy under it, beside the left doodle */
+.launcher__mherocopy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.launcher__mherocopy .launcher__mheroheadline {
+  flex: none; font-size: 18px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; opacity: 1;
+}
+.launcher__mherocopy .launcher__mherosub { flex: none; font-size: 14px; line-height: 1.5; font-weight: 500; opacity: 0.85; }
+/* ONE size for every header doodle, on every modal (left-aligned in the row) */
+.launcher__mherolottie { flex: none; width: 70px; height: 70px; }
+.launcher__mherolottie svg { display: block; width: 100%; height: 100%; }
+.launcher__mherolottie .primary { stroke: color-mix(in srgb, var(--background) 80%, transparent); }
+.launcher__mherolottie .secondary {
+  fill: color-mix(in srgb, var(--background) 20%, transparent);
+  stroke: color-mix(in srgb, var(--background) 20%, transparent);
+  /* ★ AND THE OPACITY HAS TO BE RESTATED, or the rule above does nothing. The
+     library normalization bakes `o: 16` into every `.secondary` shape, which
+     lottie writes out as a fill-opacity ATTRIBUTE — so a rule that sets only the
+     colour leaves it multiplied down to 20% x 16% = 3% and the fill is not there
+     at all (measured on the booking modal, 2026-08-28: Bal saw a fill he could
+     not see and read it as the brand-on-brand mistake; it was this instead). The
+     alpha belongs in the COLOUR, so the attribute is taken back to 1. Every
+     [client] doodle seat already does this — it is the launcher's own two that
+     never did. */
+  fill-opacity: 1;
+  stroke-opacity: 1;
+}
+.launcher__mheroprog { display: flex; align-items: center; gap: 10px; }
+.launcher__mherotrack {
+  flex: 1; height: 8px; overflow: hidden;
+  border-radius: 999px; corner-shape: round;
+  background: color-mix(in srgb, var(--background) 24%, transparent);
+}
+.launcher__mherofill {
+  display: block; height: 100%;
+  border-radius: 999px; corner-shape: round;
+  background: var(--background);
+  transition: width 0.6s var(--ease-emphasized);
+}
+.launcher__mheropill {
+  flex: none; padding: 3px 10px;
+  border-radius: 999px; corner-shape: round;
+  background: var(--background); color: var(--foreground);
+  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+/* ---- THE CELEBRATION BAND (hero.center, 2026-10-15): the end of a part and
+   the end of a map (Bal: "different from all the other modals and feel a little
+   bit more special"). Everything centred: the engine's avatar LARGE at the top
+   of the band (68, the agent column's own size), the name and role under it,
+   the headline a size up, the sub as it is; the doodle leaves the band for the
+   top of the content (.launcher__mlottie, the body's 160); the progress bar
+   runs to its end and then folds away (setup.gone). ---- */
+.launcher.is-hero-center { --av-modal-w: 68px; --av-modal-top: 24px; }
+.launcher.is-hero-center[data-state="modal"] .launcher__av { left: calc(50% - var(--av-modal-w) / 2); }
+.launcher__mhead.launcher__mhero--center { align-items: center; text-align: center; gap: 12px; padding-bottom: 22px; }
+/* the name row stands UNDER the disc, not beside it */
+.launcher__mhero--center .launcher__mherotop {
+  flex-direction: column; align-items: center; gap: 0; padding-left: 0; min-height: 0;
+  margin-top: calc(var(--av-modal-top) - var(--mhero-pad-top, 14px) + var(--av-modal-w) + 10px);
+}
+.launcher__mhero--center .launcher__mheroname { flex: none; flex-direction: column; align-items: center; gap: 2px; font-size: 16px; }
+.launcher__mhero--center .launcher__mclose { position: absolute; top: 12px; right: 12px; }
+.launcher__mhero--center .launcher__mheromsg { flex-direction: column; gap: 6px; align-self: stretch; }
+.launcher__mhero--center .launcher__mherocopy { align-items: center; gap: 6px; }
+.launcher__mhero--center .launcher__mherocopy .launcher__mheroheadline { font-size: 23px; line-height: 1.2; letter-spacing: -0.015em; }
+.launcher__mhero--center .launcher__mherocopy .launcher__mherosub { max-width: 36ch; }
+/* the bar: it has a height to fold from, and folds with the band's gap */
+.launcher__mheroprog { max-height: 40px; transition: max-height 0.42s var(--ease-emphasized), opacity 0.28s ease, margin-top 0.42s var(--ease-emphasized); }
+.launcher__mheroprog.is-gone { max-height: 0; opacity: 0; margin-top: -10px; overflow: hidden; pointer-events: none; }
+.launcher__mhero--center .launcher__mheroprog { align-self: stretch; }
+.launcher__mhero--center .launcher__mheroprog.is-gone { margin-top: -12px; }
+/* the doodle's seat at the top of the content: only the drawing, no inset of
+   its own; a fifth smaller than the body's celebration slot (Bal, 2026-10-16:
+   "the right animation, but ... a little bit big") */
+.launcher__mlottie-seat { padding-bottom: 0; }
+.launcher__mlottie-seat .launcher__mlottie { width: 128px; height: 128px; }
+/* the avatar's own size, for a modal whose doodle is a mark, not a scene (hero.small) */
+.launcher__mlottie-seat .launcher__mlottie--small { width: 68px; height: 68px; }
+
+/* ---- the message body's celebration + checked-task rows ---- */
+.launcher__mlottie { width: 160px; height: 160px; margin: 0 auto; color: var(--foreground); }
+.launcher__mlottie svg { display: block; width: 100%; height: 100%; }
+.launcher__mlottie .primary { stroke: currentColor; }
+/* the body doodle sits on the card, not on a colour band, so it keeps the brand
+   fill — with the same restatement as the header's, for the same baked `o: 16`.
+   ONLY for the raw celebrate slot (mountDoodle into a bare div): a <DoodleLottie>
+   in this seat wears .bp-doodle, and THE HOUSE RULE PAINTS IT (kit.css: the
+   brand at the opacity derived from its own chroma, in light and in dark). The
+   accent tint here used to outrank it and left the check's fill a pale wash in
+   dark mode (Bal, 2026-10-16: "our components should tell you what opacity to
+   have"). */
+.launcher__mlottie:not(.bp-doodle) .secondary {
+  fill: var(--accent-tint); stroke: var(--accent-tint);
+  fill-opacity: 1; stroke-opacity: 1;
+}
+.launcher__mtasks { display: flex; flex-direction: column; gap: 10px; }
+/* completed tasks read DONE: checked and struck through, mirroring the setup
+   checklist's done state */
+.launcher__mtask {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 14px; font-weight: 500; color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+.launcher__mbody { padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 16px; }
+.launcher__mlabel { font-size: 13px; font-weight: 500; color: var(--muted-foreground); }
+.launcher__mfield { display: flex; flex-direction: column; gap: 8px; }
+/* the CTA lockup spans the full modal width (Cancel + Save each take half) */
+.launcher__mcta { display: flex; gap: 8px; }
+.launcher__mcta > * { flex: 1; }
+
+/* ---- ASK: the composer AS a modal (Bal, 2026-09-27; launcher.tsx modalMode
+   "ask"). The card centres on its region over the blur, like every modal. The
+   header is a white band with no rule: the avatar a size up from the standard
+   modal's (the two tokens below, which the engine's placement reads), the name
+   and role over the question the agent asks, the close on the name line with
+   its right edge on the Send's. The body is the composer (the docked composer's own field and Send,
+   on their own classes, floating: the well they first sat in went the same
+   day, Bal), then the common questions as a centred row of buttons. ---- */
+.launcher.is-ask[data-state="modal"] { --av-modal-w: 60px; --av-modal-top: 20px; }
+.launcher__mhead.launcher__mask {
+  align-items: center; gap: 12px;
+  /* the left inset clears the avatar at left:24 with a 16px gap after it; the
+     band is exactly the avatar's height plus its top inset on both sides, so
+     `align-items: center` lands the words on the disc's centre line */
+  min-height: calc(var(--av-modal-top) * 2 + var(--av-modal-w));
+  /* equal top and bottom insets, or the centred words drift off the disc's
+     centre line by half the difference (measured 4px low at 16/8) */
+  /* the right inset is the body's 24, so the close's edge is the Send's */
+  padding: 14px 24px 14px calc(24px + var(--av-modal-w) + 16px);
+  background: var(--card);
+  border-bottom-color: transparent;
+}
+/* the close rides the NAME ROW (Bal, 2026-09-27: the corner was too far out,
+   the band's centre line too low): centred on that line by construction,
+   pushed to the row's right edge, and its 28px box overhangs the 18px line
+   equally above and below so the line keeps its height and the title stays
+   where it is */
+.launcher__mask .launcher__mclose { margin: -5px 0 -5px auto; }
+.launcher__askid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.launcher__askname {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 13px; line-height: 18px; font-weight: 600; letter-spacing: -0.01em; color: var(--foreground);
+}
+.launcher__askrole { font-weight: 500; color: var(--muted-foreground); }
+.launcher__asktitle {
+  margin: 0; font-size: 18px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+.launcher.is-ask .launcher__mbody { padding: 8px 24px 24px; gap: 16px; }
+.launcher__askprompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 4px; }
+
+/* ---- SAVING: avatar left + a progress PILL, centred like the modal. The fill is driven
+       frame-by-frame by the engine (transition:none), so it never lags the rAF. ---- */
+.launcher__saving { flex-direction: row; align-items: center; padding: 0 20px 0 73px; }
+/* the bar itself is the shared <Progress> (one size, one header, everywhere):
+   this seat only gives it the row's width. Its own dress lives in the component
+   and in .bp-bar, so the saving pill can never grow a size of its own again. */
+.launcher__progress { flex: 1; min-width: 0; }
+.launcher__saving .is-complete [data-slot="progress-pct"] { color: var(--primary); }
+/* the fill is driven frame-by-frame by the engine, so it must not also ease */
+.launcher__progress .bp-bar__fill { transition: none; }
+
+/* ---- NOTIF: the SAME 68px pill; avatar left, check + title + time, description under,
+       a squircle close button whose 4s dismiss ring draws bottom -> clockwise ---- */
+.launcher__notif { flex-direction: row; align-items: center; gap: 14px; padding: 0 14px 0 73px; }
+.notif__main { flex: none; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.notif__row { display: flex; align-items: center; gap: 8px; }
+.notif__check { flex: none; width: 20px; height: 20px; }
+.notif__check svg { width: 100%; height: 100%; }
+/* tone-swapped glyph: green check for a positive toast, muted trash for a neutral
+   (reversible-delete) one. Only one shows, per the tone the engine sets. */
+.notif__ico--positive { color: var(--notif-positive); }
+.notif__ico--neutral { display: none; color: var(--muted-foreground); }
+.notif__ico--warning { display: none; color: var(--warning); }
+.launcher[data-notif-tone="neutral"] .notif__ico--positive { display: none; }
+.launcher[data-notif-tone="neutral"] .notif__ico--neutral { display: block; }
+.launcher[data-notif-tone="warning"] .notif__ico--positive { display: none; }
+.launcher[data-notif-tone="warning"] .notif__ico--warning { display: block; }
+
+/* the optional action (Undo): a plain text button sitting before the close ring */
+.notif__action {
+  flex: none; padding: 5px 8px; border: 0; background: transparent; cursor: pointer;
+  font-weight: 700; font-size: 13px; line-height: 1; color: var(--foreground);
+  border-radius: 9px; corner-shape: superellipse(1.5); white-space: nowrap;
+  text-decoration: underline; text-underline-offset: 2px;
+  transition: background 0.15s ease, text-decoration-color 0.15s ease;
+}
+.notif__action:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); text-decoration-color: transparent; }
+.notif__action[hidden] { display: none; }
+.notif__title { font-weight: 700; font-size: 15px; line-height: 1.2; color: var(--foreground); white-space: nowrap; }
+.notif__time { flex: none; font-weight: 400; font-size: 13px; line-height: 1; color: var(--muted-foreground); }
+.notif__desc { font-weight: 400; font-size: 13px; line-height: 1.35; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.notif__close {
+  position: relative; flex: none; width: 40px; height: 40px;
+  display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 13px; corner-shape: round;
+  background: var(--card); color: var(--foreground); cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.notif__close:hover { border-color: var(--border-strong); background: var(--fill); }
+.notif__x { display: grid; place-items: center; }
+.notif__x svg { width: 15px; height: 15px; display: block; opacity: 0.7; transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.notif__close:hover .notif__x svg { opacity: 1; transform: rotate(90deg); }
+.notif__timer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.notif__timer-ring { fill: none; stroke: var(--icon); stroke-width: 1.5; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.launcher.is-drawing .notif__timer-ring { animation: notif-draw 4s linear forwards; }
+.launcher[data-state="coach"].is-drawing .notif__timer-ring { animation-duration: 6s; }
+@keyframes notif-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .launcher.is-drawing .notif__timer-ring { animation: none; stroke-dashoffset: 0; } }
+
+/* POSITIVE / affirmation notification: the whole card is a FULL success-green
+   band with inverted ink — the same weight as a milestone modal's hero header,
+   because a toast that confirms something worked should be the loudest thing on
+   screen for its four seconds (Bal, 2026-08-27: it used to be a light tint and
+   read as chrome). Green, not the brand: positive is a semantic tone, so a
+   neutral-branded demo still gets a green confirmation. ONLY [data-state="notif"]
+   is green, so it reverts to the neutral card the instant it morphs back (the
+   colour fades with the morph — see the engine's background/border transition).
+   The fill is --notif-positive (theme.css), which a green-branded deploy can
+   re-point at its own green; see that token for why. */
+.launcher[data-state="notif"] {
+  background: var(--notif-positive);
+  border-color: var(--notif-positive);
+}
+.launcher[data-state="notif"] .notif__title,
+.launcher[data-state="notif"] .notif__action { color: var(--background); }
+.launcher[data-state="notif"] .notif__desc,
+.launcher[data-state="notif"] .notif__time { color: color-mix(in srgb, var(--background) 82%, transparent); }
+.launcher[data-state="notif"] .notif__ico--positive { color: var(--background); }
+.launcher[data-state="notif"] .notif__action:hover { background: color-mix(in srgb, var(--background) 18%, transparent); }
+/* the close + its countdown ring invert onto the band and stay eye-catching:
+   a white hairline that fills on hover, and a white ring drawing round it */
+.launcher[data-state="notif"] .notif__close {
+  background: color-mix(in srgb, var(--background) 12%, transparent);
+  /* the resting edge stays quiet so the SOLID countdown ring drawing over it is
+     what the eye catches */
+  border-color: color-mix(in srgb, var(--background) 24%, transparent);
+  color: var(--background);
+}
+.launcher[data-state="notif"] .notif__close:hover {
+  background: color-mix(in srgb, var(--background) 26%, transparent);
+  border-color: color-mix(in srgb, var(--background) 70%, transparent);
+}
+.launcher[data-state="notif"] .notif__timer-ring { stroke: var(--background); stroke-width: 2.25; }
+.launcher[data-state="notif"] .notif__x svg { opacity: 1; }
+.dark .launcher[data-state="notif"] { background: var(--notif-positive); border-color: var(--notif-positive); }
+
+/* NEUTRAL tone: a reversible action (e.g. a pin deleted + Undo) is not an
+   affirmation, so it stays the plain card instead of turning green. Overrides the
+   positive rules above; scoped to the notif state like them, so it reverts on morph. */
+.launcher[data-state="notif"][data-notif-tone="neutral"] { background: var(--card); border-color: var(--border); }
+.dark .launcher[data-state="notif"][data-notif-tone="neutral"] { background: var(--card); border-color: var(--border); }
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__close { background: var(--card); border-color: var(--border); color: var(--foreground); }
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__close:hover { background: var(--fill); border-color: var(--border-strong); }
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__title,
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__action { color: var(--foreground); }
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__desc,
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__time { color: var(--muted-foreground); }
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__timer-ring { stroke: var(--icon); stroke-width: 1.5; }
+.launcher[data-state="notif"][data-notif-tone="neutral"] .notif__x svg { opacity: 0.7; }
+
+/* WARNING tone (2026-10-21, the Ideas deck's "set aside"): something was put
+   away, not confirmed and not undone, so the card takes a LIGHT orange wash
+   rather than the full band (Bal: "just a tint orange, not making the whole
+   thing orange"); the ink stays the card's own, the ring and the glyph take
+   the orange. */
+.launcher[data-state="notif"][data-notif-tone="warning"] { background: color-mix(in srgb, var(--warning) 14%, var(--card)); border-color: color-mix(in srgb, var(--warning) 42%, var(--border)); }
+.dark .launcher[data-state="notif"][data-notif-tone="warning"] { background: color-mix(in srgb, var(--warning) 18%, var(--card)); border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__close { background: var(--card); border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); color: var(--foreground); }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__close:hover { background: var(--fill); border-color: var(--warning); }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__title,
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__action { color: var(--foreground); }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__desc,
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__time { color: var(--muted-foreground); }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__ico--warning { color: var(--warning); }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__action:hover { background: color-mix(in srgb, var(--warning) 16%, transparent); }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__timer-ring { stroke: var(--warning); stroke-width: 2; }
+.launcher[data-state="notif"][data-notif-tone="warning"] .notif__x svg { opacity: 0.8; }
+
+/* ---- COACH-MARK: spotlight (dim + blur, squircle cutout) + the arrow tooltip ---- */
+/* the DIM: a squircle window (engine sizes it to the target); its huge box-shadow dims
+   everything OUTSIDE the cutout, so the cutout edge reads as a crisp 24px squircle */
+.coach-dim {
+  position: fixed; z-index: 88; border-radius: 24px; corner-shape: superellipse(1.5);
+  box-shadow: 0 0 0 100vmax rgba(18, 18, 22, 0.10);
+  opacity: 0; pointer-events: none; transition: opacity 0.42s ease;
+}
+.coach-dim.is-on { opacity: 1; }
+.dark .coach-dim { box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.34); }
+/* the BLUR: a full-screen backdrop-filter, engine-masked so ONLY outside the cutout blurs */
+.coach-blur {
+  position: fixed; inset: 0; z-index: 88;
+  -webkit-backdrop-filter: blur(0px); backdrop-filter: blur(0px);
+  opacity: 0; pointer-events: none;
+  transition: -webkit-backdrop-filter 0.42s ease, backdrop-filter 0.42s ease, opacity 0.42s ease;
+}
+.coach-blur.is-on { opacity: 1; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+/* a WALKTHROUGH step locks the page: the overlay swallows every pointer event
+   (masks don't affect hit-testing, so the cutout is covered too); the launcher
+   (z 95) stays above it, so only its Next button works */
+.coach-blur.is-lock { pointer-events: auto; cursor: default; }
+
+/* the tooltip: taller card, avatar top-aligned, title + body, close with the 6s ring. An
+   arrow pokes out the edge (left for a right-of-target tooltip; up for a below-target one). */
+.launcher__coach { flex-direction: row; align-items: flex-start; gap: 12px; padding: 18px 20px 18px 80px; overflow: visible; }
+.launcher[data-state="coach"] .launcher__av { left: 16px; top: 18px; --av-w: 54px; }
+.coach__main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.coach__title { font-weight: 600; font-size: 16px; line-height: 1.4; color: var(--foreground); letter-spacing: -0.01em; }
+.coach__desc { font-weight: 400; font-size: 14px; line-height: 1.42; color: var(--muted-foreground); }
+/* the arrow: a rotated square carrying the card bg + its two outward borders + a soft shadow,
+   flush against the card edge so the line-ends meet the card's OUTER border (one shape). */
+.coach__arrow { position: absolute; width: 13px; height: 13px; background: var(--card); border-radius: 0 0 0 3px; corner-shape: round; }
+.launcher.is-coach-left .coach__arrow { left: -7px; top: 50%; transform: translateY(-50%) rotate(45deg); border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); box-shadow: -3px 3px 6px -1px rgba(10, 13, 18, 0.06); }
+.launcher.is-coach-bottom .coach__arrow { bottom: -7px; left: var(--coach-arrow-x, 50%); transform: translateX(-50%) rotate(45deg); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); box-shadow: 3px 3px 6px -1px rgba(10, 13, 18, 0.06); }
+.launcher.is-coach-top  .coach__arrow { top: -7px; left: var(--coach-arrow-x, 50%); transform: translateX(-50%) rotate(45deg); border-top: 1px solid var(--border); border-left: 1px solid var(--border); box-shadow: -3px -3px 6px -1px rgba(10, 13, 18, 0.05); }
+/* the arrow fades in during BEAT 2 — after the disc has travelled up and started to expand —
+   so it never shows on the bare avatar disc (opacity only, never fights the rotate) */
+.launcher[data-state="coach"] .coach__arrow { animation: coach-arrow-in 0.3s ease 0.57s both; }
+@keyframes coach-arrow-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .launcher[data-state="coach"] .coach__arrow { animation: none; } }
+
+/* build-out (removal): quicker than the staggered reveal (which reuses bp-anim-rise) */
+@keyframes bp-anim-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(5px) scale(0.97); } }
+.bp-anim-out { animation: bp-anim-out 0.16s ease both; }
+@media (prefers-reduced-motion: reduce) { .bp-anim-out { animation: none; opacity: 0; } }
+
+/* ============================================================ SEARCH
+   The launcher run as the styleguide's command-palette (App.tsx docks it as the
+   global search). The launcher CHROME is IDENTICAL to the demo agent — the avatar
+   and composer are untouched. The only search layout: in the input state the block
+   uses symmetric padding so the results / answer (rendered BELOW the composer by
+   <SearchLauncher>, using the REAL design-system components — NavItem, Choices,
+   ScrollArea, IconButton) span full width, while the composer keeps a left inset so
+   the field still clears the top-left avatar exactly as it does in the demo. */
+.launcher.is-search[data-state="input"] .launcher__input { padding: 12px 16px 12px 12px; gap: 6px; }
+.launcher.is-search[data-state="input"] .launcher__composer { padding-left: 62px; }
+
+/* ---- MODAL: a host-rendered custom body (message.Content) + pagination dots ---- */
+/* the custom body owns its own CTAs; keep it a plain column so option cards and
+   steppers lay out with the body's 16px rhythm */
+.launcher__mcustom { gap: 14px; }
+/* the pager is the DS PagerDots (kit.css .bp-pager): the current step a brand pill */
+.launcher__mpager { display: flex; justify-content: center; padding-top: 2px; }
+/* ON THE DARK CARD the resting dots have to invert, wherever in the modal they
+   are — the launcher's own pager slot or a stepper inside a host's `Content`.
+   `.bp-pager__dot` rests at `--foreground` 18%, and the launcher paints its dark
+   face with its own colours rather than by flipping the token scope, so
+   `--foreground` is still the LIGHT scheme's ink: a near-black dot at 18% on a
+   near-black card, i.e. nothing. The row read as a single green pill floating
+   with no companions (found on /[client]/partner's two-step modal, 2026-08-27;
+   it was equally invisible in the launcher's own pager, nobody had looked).
+   The ACTIVE pill stays brand — a green pill on the dark card is correct and is
+   what makes the position readable. */
+.launcher.is-dark .bp-pager__dot:not(.is-on) { background: color-mix(in srgb, var(--background) 30%, transparent); }
+
+/* ---- COACH: the walkthrough footer (CoachCfg.step): dots + Previous / Next,
+   replacing the dismiss ring; the block widens its right inset since the ring
+   is gone ---- */
+.coach__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.coach__foot[hidden] { display: none; }
+.coach__btns { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.launcher[data-state="coach"].is-coach-step .launcher__coach { padding-right: 20px; }
+.launcher[data-state="coach"].is-coach-step .notif__close { display: none; }
+
+/* ---- DEFAULT as a PROGRESS BAR (LauncherProgress in the `label` slot): the
+   label + percentage on one row, the DS progress pill under them (the same
+   8px rounded track the Business Understanding meter wears); the pill stays
+   the resting 68px box, the avatar where it always is, with a wider gap to
+   the bar and extra breathing room on the right ---- */
+.launcher__default:has(.launcher__prog) { padding: 0 24px 0 84px; }
+.launcher__prog { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.launcher__prog-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+/* the label ELLIPSES, so it needs overflow:hidden — which means its line box has
+   to leave room for descenders or the g in "Analyzing" gets shaved. line-height
+   1 was doing exactly that; 1.35 puts the descender back inside the box, and the
+   column gap comes down to keep the pill the same height. */
+.launcher__prog-label { font-weight: 600; font-size: 14px; line-height: 1.35; color: var(--foreground); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.launcher__prog-pct { flex: none; font-weight: 500; font-size: 12px; line-height: 1.35; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.launcher__prog-fill { transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1); }
+
+/* ============================================================
+   HeroModal (components/product/hero-modal.tsx) — the milestone modal as a
+   STANDALONE dialog, for a surface with no docked launcher to morph out of.
+
+   It reuses `.launcher__mhead.launcher__mhero` and everything inside it
+   verbatim; what is below is only the dialog around that band. The avatar is the
+   one part redrawn, because the launcher's is a fixed sibling its morph engine
+   flies between states — and it is parked on the SAME two variables the band's
+   name row measures itself against, so the row still lands on the disc's centre.
+   ============================================================ */
+/* ★ IT BLURS, IT DOES NOT DIM (Bal, 2026-08-30). Same treatment as
+   `.launcher-backdrop` at the top of this file, whose own comment says so in as
+   many words: a light frost and a real blur, not a black scrim. This dialog ran
+   on `--neutral-950` at 34% for a day, which is a different modal language from
+   every other overlay in the system — and on a page that is already near-white,
+   a dark wash reads as an alert rather than as a celebration. The card's own
+   shadow is what separates it from the frost. */
+.hero-modal {
+  position: fixed; inset: 0; z-index: 200;
+  display: grid; place-items: center;
+  padding: 24px;
+  background: rgba(248, 248, 250, 0.14);
+  -webkit-backdrop-filter: blur(7px) saturate(1.02);
+  backdrop-filter: blur(7px) saturate(1.02);
+  animation: hero-modal-veil 0.24s ease both;
+}
+.dark .hero-modal { background: rgba(10, 12, 16, 0.28); }
+@keyframes hero-modal-veil { from { opacity: 0 } to { opacity: 1 } }
+
+/* ---- THE WAY OUT ----------------------------------------------------------
+   The parts reverse-build on their own (`bp-anim-out`, sequenced by
+   components/product/hero-modal.tsx) and the CARD drops away underneath them
+   while the veil lifts. It is the same asymmetry the launcher's morph has: in is
+   slow enough to watch, out is quick, because nobody watches a thing leave.
+   `is-closing` outlives `open` by EXIT_MS in the component — an unmounted
+   element cannot animate, which is why this state exists at all. */
+.hero-modal.is-closing {
+  pointer-events: none;
+  animation: hero-modal-veil 0.24s ease reverse both;
+}
+.hero-modal.is-closing .hero-modal__card {
+  animation: hero-modal-drop 0.26s cubic-bezier(0.4, 0, 1, 1) both;
+}
+@keyframes hero-modal-drop {
+  from { opacity: 1; transform: none }
+  to   { opacity: 0; transform: translateY(20px) scale(0.98) }
+}
+
+.hero-modal__card {
+  position: relative;
+  max-width: 100%;
+  /* the same two variables the band's name row offsets itself against */
+  --av-modal-top: 13px;
+  --av-modal-w: 46px;
+  display: flex; flex-direction: column;
+  border-radius: 24px; corner-shape: superellipse(1.5);
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  animation: bp-rise-in 0.42s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) 0.06s both;
+}
+/* the band's own top radius has to follow the card's, or the fill squares off
+   the two corners the card just rounded */
+.hero-modal__head { border-radius: 24px 24px 0 0; corner-shape: superellipse(1.5); }
+
+/* the face, on the band's 24px inset. A standalone floating PNG is NEVER put in
+   a disc (house rule), so it is placed rather than clipped: bottom-aligned in a
+   box of the disc's size, free to overflow the top the way the launcher's does. */
+.hero-modal__av {
+  position: absolute; z-index: 2;
+  left: 24px; top: var(--av-modal-top);
+  width: var(--av-modal-w); height: auto;
+  border-radius: 50%; corner-shape: round;
+  object-fit: cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* the closing selectors are listed too: `.hero-modal.is-closing` is (0,2,0)
+     against a bare `.hero-modal`'s (0,1,0), so without them the exit would
+     animate for exactly the people who asked it not to. The component's timer
+     still unmounts on the same schedule either way. */
+  .hero-modal, .hero-modal__card,
+  .hero-modal.is-closing, .hero-modal.is-closing .hero-modal__card { animation: none; }
+}
+
+/* ============================================================
+   THE DOCK VEIL: the bottom-up blur every dock's pill floats on (rendered as
+   `<div class="web-dockveil">` beside the launcher by both sites' docks and the
+   system's). A masked backdrop blur, 170px tall and fading out upward, so
+   whatever scrolls under the pill softens instead of colliding with it. Under
+   the launcher's z-95 and its modal backdrop's z-90.
+
+   It lived in components/web/web.css, scoped to the two marketing sites, until
+   the system took the same dock (2026-09-25); it is here now because this is
+   the sheet that goes wherever a launcher goes. The recipe is unchanged (Bal,
+   2026-09-18: two light layers, and it is the BLUR that ramps, not just its
+   opacity: a 2px layer over the full height fading out as it rises, and a 4px
+   layer over the lower half only; where they overlap they stack).
+
+   The box itself carries NO filter, mask or opacity: any of those would make
+   it a backdrop root, and its two layers would then blur nothing behind the
+   page. It is only the seat the layers hang off.
+
+   `--column` seats it on a scrolling COLUMN instead of the window (the
+   system's content pane): absolute to the column's bottom, so it never
+   crosses onto the nav beside it. The column must be position: relative. */
+.web-dockveil {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 59;
+  height: 170px; pointer-events: none;
+}
+.web-dockveil--column { position: absolute; }
+.web-dockveil::before,
+.web-dockveil::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0;
+}
+/* the light layer: the whole height, eased out toward the top */
+.web-dockveil::before {
+  top: 0;
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .86) 18%, rgba(0, 0, 0, .62) 38%, rgba(0, 0, 0, .36) 58%, rgba(0, 0, 0, .15) 78%, rgba(0, 0, 0, .04) 92%, transparent 100%);
+          mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .86) 18%, rgba(0, 0, 0, .62) 38%, rgba(0, 0, 0, .36) 58%, rgba(0, 0, 0, .15) 78%, rgba(0, 0, 0, .04) 92%, transparent 100%);
+}
+/* the second layer: the lower half only, where the pill sits */
+.web-dockveil::after {
+  height: 50%;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .7) 30%, rgba(0, 0, 0, .34) 62%, rgba(0, 0, 0, .1) 86%, transparent 100%);
+          mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .7) 30%, rgba(0, 0, 0, .34) 62%, rgba(0, 0, 0, .1) 86%, transparent 100%);
+}
+
+/* ---- THE BARE RESTING PILL (`bareRest`, Bal 2026-10-11, the system's dock):
+   at rest no face and no hint, only the host's controls in `.launcher__slot`
+   (a page's Back / Step N of M / Next), on an even inset; the face fades
+   back in as the card rises into a modal, a notification or a coach mark.
+   With nothing in the slot the pill is not shown at rest at all. ---- */
+.launcher.is-bare-rest .launcher__av { transition: opacity 0.22s ease; }
+.launcher.is-bare-rest[data-state="default"] .launcher__av { opacity: 0; }
+.launcher.is-bare-rest .launcher__default { padding: 0 16px; } /* the pill keeps its 68px and its 16px inset (Bal) */
+.launcher.is-bare-rest[data-state="default"] { cursor: default; }
+/* AT ITS CONTENT'S WIDTH, always (2026-10-13): the seat is a row of controls,
+   not a line of text, so it never shrinks to the pill. The pill is sized from
+   this seat (launcher-engine measureDefaultW); a seat that shrank to the
+   pill's room measured as fitting while its last control ran past the edge. */
+.launcher__slot { display: inline-flex; align-items: center; gap: 12px; width: max-content; flex: none; }
+.launcher.is-bare-rest[data-state="default"]:has(.launcher__slot:empty) { opacity: 0; pointer-events: none; }

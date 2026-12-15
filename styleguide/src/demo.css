@@ -1,0 +1,390 @@
+/* ============================================================
+   Demo — content chrome ONLY.
+
+   The layout shell AND the shared workspace chrome are now DS components:
+   <WorkspaceShell> + LayoutColumn / ColumnHeader / ColumnBody / ColumnFooter /
+   NavList + BrandMark / AgentHomeHeader / TravellingAgentAvatar / compact-bar,
+   all styled by components/workspace.css (ws-*). This file holds only the Demo's
+   OWN content chrome that isn't a shared component (yet): the Online badge, the
+   agent-home group spacing, the dashboard kebab, the chat-status dot, the
+   content-header page icon + actions + Save button.
+
+   Shell state is read via .ws-shell.is-* (the shell root); layout tokens
+   (--dur / --ease / --hdr-h / --compact-hdr-h) inherit from .ws-shell.
+   ============================================================ */
+
+/* ============================================================ COLUMN 1: primary nav (content) */
+/* status badge (Online) in the Settings row tail */
+.st-badge {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 8px;
+  border-radius: 9999px; corner-shape: round;
+  background: var(--success-tint);
+  color: color-mix(in srgb, var(--success) 72%, #000);
+  border: 1px solid color-mix(in srgb, var(--success) 40%, #fff);
+  font-weight: 600; font-size: 12px; line-height: 1;
+}
+.st-badge__dot { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--success); }
+
+/* ============================================================ COLUMN 2: agent home (content) */
+/* spacing between the Dashboards / Saved / Recent groups */
+.st-sub__grp + .st-sub__grp { margin-top: 10px; }
+
+/* the onboarding checklist in the sub-nav: `.bp-setup-list` (components/kit.css),
+   promoted 2026-10-09 when the method's agent column wanted the same steps */
+
+/* dashboard rows: a green count chip + a kebab that slides in on hover. The
+   kebab itself is the house one (components/product/row-menu.tsx, kit.css
+   `.bp-kebab`, since 2026-10-08); only the dashboard rows' width collapse
+   lives here: the kebab takes no room until the row is hovered (pushes the
+   chip right), and keeps it while its menu is open. */
+.st-row-tail { display: inline-flex; align-items: center; gap: 4px; }
+.st-dash-kebab { width: 0; margin-left: -1px; }
+[data-slot="nav-item"]:hover .st-dash-kebab,
+.st-dash-kebab[data-popup-open] { width: 24px; }
+
+/* dashboard version tree: a small indented accordion of weekly versions that
+   drops in under a dashboard row when "Versions" is picked from its kebab. A
+   connecting rail on the left reads as a tree. */
+.dz-versions {
+  display: flex; flex-direction: column; gap: 1px;
+  margin: 2px 0 4px 26px; padding-left: 10px;
+  border-left: 1.5px solid var(--border);
+  animation: dz-versions-in 0.24s var(--ease-emphasized) both;
+}
+@keyframes dz-versions-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dz-versions { animation: none; } }
+.dz-version {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 30px; padding: 4px 8px;
+  border-radius: 10px; corner-shape: superellipse(1.5);
+  background: transparent; border: 0; cursor: pointer;
+  font-size: 13px; font-weight: 500; color: var(--muted-foreground); text-align: left;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.dz-version:hover { background: var(--ctl-hover); color: var(--foreground); }
+/* the version you're currently viewing: the same selected treatment as a current
+   nav row (accent-tint fill + faint inset ring), plus a trailing check */
+.dz-version.is-active {
+  background: var(--ctl-selected);
+  color: var(--foreground); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--ctl-outline);
+}
+.dz-version.is-active .dz-version__ic { color: var(--primary); }
+/* the selected-state check: the shared <Checkmark filled> (a green disc + knocked-out
+   tick), the SAME mark the messaging / choice rows use — self-colored, just right-aligned */
+.dz-version__check { flex: none; margin-left: auto; }
+.dz-version__ic { flex: none; color: var(--ctl-icon); }
+.dz-version__empty {
+  padding: 4px 8px; font-size: 12px; color: var(--muted-foreground); font-style: italic;
+}
+
+/* recent/saved chat status dot in the leading icon slot */
+.st-chat-dot { display: inline-grid; place-items: center; width: 17px; height: 17px; }
+.st-chat-dot::before {
+  content: ""; width: 8px; height: 8px; box-sizing: border-box;
+  border-radius: 50%; corner-shape: round;
+  background: transparent; border: 1.5px solid #c9c9c9;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.3s var(--ease-back);
+}
+[data-slot="nav-item"]:hover .st-chat-dot::before { transform: scale(0.5); }
+[data-slot="nav-item"]:hover:not([data-current]) .st-chat-dot::before { background: #cbcbcb; border-color: #cbcbcb; }
+[data-slot="nav-item"][data-current] .st-chat-dot::before { background: var(--primary); border-color: var(--primary); }
+
+/* ============================================================ COLUMN 3: content (content chrome) */
+/* the content header is a ColumnHeader (flush, no hairline); these supply its gap +
+   padding (unlayered, so it beats Tailwind). The compact 72px height is shared
+   (workspace.css: .ws-col--content .ws-col__hdr). */
+.st-content__hdr { gap: 0; padding: 0 12px 0 14px; }
+.st-content__hdricon {
+  flex: none; width: 20px; height: 20px;
+  display: grid; place-items: center; color: var(--foreground); margin-right: 8px;
+}
+.st-content__hdricon svg { width: 100%; height: 100%; }
+/* the actions cluster can never TOUCH the title: margin-left:auto only makes a
+   gap while there is free space, and a long header lead eats all of it */
+.st-content__actions { margin-left: auto; display: flex; align-items: center; gap: 8px; padding-left: 16px; }
+.st-content__body { flex: 1; min-height: 0; position: relative; }
+/* a light blur gradient across the content area's bottom edge, sitting behind
+   the docked agent launcher: content scrolling under it softens, so the agent
+   pops off the page. Subtle by design — a blur ramp, not a fog. */
+.st-content__fade {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 110px;
+  pointer-events: none; z-index: 5;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  -webkit-mask-image: linear-gradient(to top, rgb(0 0 0 / 0.95) 0%, rgb(0 0 0 / 0.5) 55%, transparent 100%);
+  mask-image: linear-gradient(to top, rgb(0 0 0 / 0.95) 0%, rgb(0 0 0 / 0.5) 55%, transparent 100%);
+}
+
+/* Save-as-Dashboard: the real DS primary Button with a custom 4-rect dashboard glyph
+   that reveals on the right on hover; the boxes pulse in a staggered sequence. */
+.st-save-ic {
+  display: inline-flex; width: 0; margin-left: 0; overflow: hidden; opacity: 0;
+  transition: width 0.22s var(--ease-emphasized), margin 0.22s var(--ease-emphasized), opacity 0.18s ease;
+}
+.st-content__save:hover .st-save-ic,
+.st-content__save:focus-visible .st-save-ic { width: 18px; margin-left: 8px; opacity: 1; }
+.st-save-ic svg { width: 18px; height: 18px; display: block; }
+.st-db { transform-box: fill-box; transform-origin: center; }
+.st-content__save:hover .st-db { animation: st-db-pulse 0.52s var(--ease-back) 2; }
+.st-content__save:hover .st-db-b { animation-delay: 0.06s; }
+.st-content__save:hover .st-db-c { animation-delay: 0.12s; }
+.st-content__save:hover .st-db-d { animation-delay: 0.18s; }
+@keyframes st-db-pulse { 0%, 100% { transform: scale(1); } 45% { transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .st-db { animation: none !important; } }
+
+/* ============================================================ RESPONSIVE: content-side compact
+   chrome (the shell owns the grid -> drawer transforms + the shared triggers in
+   workspace.css; here we only hide the Demo's own desktop tools on the compact bar) */
+@media (max-width: 1023px) {
+  .st-content__actions { display: none; }
+}
+
+/* ============================================================ DRAG-TO-LAUNCHER
+   The floating ghost card (positioned + swung by rAF in drag.tsx) and the drop
+   highlights on the launcher / a dashboard row / the open chat. */
+.drag-ghost {
+  position: fixed; top: 0; left: 0; z-index: 200;
+  pointer-events: none; will-change: transform; transform-origin: 0 0;
+  display: inline-flex; align-items: center; gap: 8px;
+  max-width: 264px; height: 40px; padding: 0 14px 0 11px;
+  border-radius: 14px; corner-shape: superellipse(1.5);
+  background: var(--card); color: var(--foreground);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 34px -10px rgba(10, 13, 18, 0.30), 0 2px 6px rgba(10, 13, 18, 0.10);
+}
+.drag-ghost__clip { flex: none; display: grid; place-items: center; color: var(--ctl-icon); }
+.drag-ghost__accent { flex: none; font-size: 13px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.drag-ghost__title { min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the launcher takes a primary outline the moment a drag begins; as the card nears,
+   a PRIMARY-coloured glow blooms in — its blur + spread ramp with --drag-glow (0→1,
+   set per-frame by drag.tsx from proximity), reaching full when the card is over the
+   top. Same hue throughout (no light accent-tint), just a growing primary halo. */
+.launcher.is-drag-active {
+  box-shadow:
+    0 0 0 1.5px var(--primary),
+    0 0 calc(var(--drag-glow, 0) * 28px) calc(var(--drag-glow, 0) * 3px)
+      color-mix(in srgb, var(--primary) 60%, transparent),
+    var(--bp-shadow);
+}
+
+/* a dashboard row lights up when the drag is over it */
+[data-drop="dashboard"].is-drop { background: var(--accent-tint) !important; box-shadow: inset 0 0 0 1.5px var(--primary); }
+
+/* the open chat column lights up when the drag is over it */
+[data-drop="chat"].is-drop { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent); }
+
+/* a grabbing cursor everywhere while a card is in flight */
+body.is-dragging-card, body.is-dragging-card * { cursor: grabbing !important; }
+
+/* chat widget: the three live counters (facts / pages / sources) */
+.pv-facts { display: flex; gap: 8px; margin-top: 10px; }
+.pv-facts__cell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 14px; corner-shape: superellipse(1.5);
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.pv-facts__n {
+  font-size: 20px; line-height: 1.1; font-weight: 600;
+  letter-spacing: -0.02em; color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+.pv-facts__label { font-size: 11px; line-height: 1.3; font-weight: 500; color: var(--muted-foreground); }
+
+/* chat widget: the per-area confidence bars ("what the agent knows now") */
+.pv-know {
+  display: flex; flex-direction: column; gap: 10px;
+  margin-top: 10px; padding: 12px 14px;
+  border-radius: 14px; corner-shape: superellipse(1.5);
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.pv-know__row { display: flex; flex-direction: column; gap: 5px; }
+.pv-know__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pv-know__label { font-size: 12px; font-weight: 500; color: var(--foreground); }
+.pv-know__pct { font-size: 12px; font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
+.pv-know__track {
+  display: block; height: 6px; overflow: hidden;
+  border-radius: 9999px; corner-shape: round;
+  background: var(--fill);
+}
+.pv-know__fill {
+  display: block; height: 100%;
+  border-radius: 9999px; corner-shape: round;
+  background: var(--primary);
+  transition: width 0.9s var(--ease-emphasized);
+}
+
+/* an insight card landing on the Overview: an EMPHATIC pop — the card springs
+   up with ease-back overshoot, its modules (header → surface → footer) build in
+   one after another, and a primary ring blooms off it to catch the eye */
+.pv-card { position: relative; animation: pv-pop 0.65s var(--ease-back) backwards; transform-origin: 50% 60%; }
+.pv-card [data-slot="card"] > * { animation: pv-in 0.5s var(--ease-back) backwards; }
+.pv-card [data-slot="card"] > *:nth-child(1) { animation-delay: 100ms; }
+.pv-card [data-slot="card"] > *:nth-child(2) { animation-delay: 210ms; }
+.pv-card [data-slot="card"] > *:nth-child(3) { animation-delay: 320ms; }
+.pv-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: var(--radius-card); corner-shape: superellipse(1.5);
+  box-shadow: 0 0 0 2px var(--primary), 0 0 28px 4px color-mix(in srgb, var(--primary) 35%, transparent);
+  opacity: 0;
+  animation: pv-ring 1.1s ease 0.15s backwards;
+}
+@keyframes pv-pop {
+  from { opacity: 0; transform: translateY(26px) scale(0.88); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pv-ring {
+  0% { opacity: 0; }
+  30% { opacity: 0.75; }
+  100% { opacity: 0; }
+}
+@keyframes pv-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+/* IN A MODAL (the paginated snippet install) these blocks are the body itself,
+   and .launcher__mbody already spaces its children: the chat's lead-in margin
+   would double it. */
+.launcher__mbody .pv-snip,
+.launcher__mbody :is(.pv-task, .bp-task) { margin-top: 0; }
+.launcher__mbody .pv-snip__code { max-height: 220px; }
+
+/* ---- chat: the continued intake leading the thread (the card, moved) ---- */
+.bp-lead { margin-bottom: 14px; }
+
+/* the fly-over chip (.pv-fly) lives beside its helper since 2026-10-11:
+   presets/_context-fly.css, loaded by _context-fly.ts, so the system app
+   (the map's Your Files) gets it too */
+
+/* a Context Engine row arriving / its count bumping */
+.pv-ctx-row { animation: pv-in 0.5s var(--ease-back) both; }
+.pv-ctx-pop { animation: pv-chip-pop 0.45s var(--ease-back) both; }
+@keyframes pv-chip-pop {
+  from { transform: scale(0.4); }
+  60% { transform: scale(1.25); }
+  to { transform: none; }
+}
+
+/* ---- boot build-out: the columns assemble around the arriving card ---- */
+.pv-boot-nav { animation: pv-col-left 0.55s var(--ease-emphasized) both; }
+.pv-boot-sub { animation: pv-col-left 0.55s var(--ease-emphasized) 0.08s both; }
+.pv-boot-content { animation: pv-in 0.6s var(--ease-emphasized) 0.14s both; }
+/* the conversation panel slides in from the RIGHT edge — the intake card's
+   ride, continued: as quick as the card's exit, so the two read as ONE move */
+.pv-boot-work { animation: pv-col-right 0.3s var(--ease-emphasized) both; }
+@keyframes pv-col-left {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pv-col-right {
+  from { opacity: 0.3; transform: translateX(calc(100% + 8px)); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-card, .pv-card::after, .pv-card [data-slot="card"] > *, .bp-task__result,
+  .pv-ctx-row, .pv-ctx-pop,
+  .pv-boot-nav, .pv-boot-sub, .pv-boot-content, .pv-boot-work { animation-duration: 0.01s; animation-iteration-count: 1; }
+  .pv-know__fill { transition-duration: 0.01s; }
+}
+/* a badge INSIDE a button is the neutral Chip (chip.tsx), same as the nav's
+   Free / Connect Slack chips; .ic-btnrec is retired */
+
+/* ---- launcher-modal bodies ---- */
+.ic-mlead { display: flex; flex-direction: column; gap: 6px; }
+.ic-mlead__title { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: var(--foreground); }
+.ic-mlead__desc { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted-foreground); }
+
+/* ---- [client] · modal steppers, the connect flow, the campaign view ---- */
+.ic-steps { gap: 14px; }
+.ic-connect__form { display: flex; flex-direction: column; gap: 10px; }
+.ic-connect__field { display: flex; flex-direction: column; gap: 6px; }
+.ic-connect__work { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 6px; text-align: center; }
+.ic-connect__worklbl { font-size: 15px; font-weight: 600; color: var(--foreground); }
+/* the campaign summary rows in the approved modal */
+.ic-sum { display: flex; flex-direction: column; margin: 0; border-radius: 14px; corner-shape: superellipse(1.5); border: 1px solid var(--border); background: var(--background); overflow: hidden; }
+.ic-sum__row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 9px 14px; font-size: 13.5px; line-height: 1.45; }
+.ic-sum__row + .ic-sum__row { border-top: 1px solid var(--border); }
+.ic-sum__k { margin: 0; font-weight: 600; color: var(--muted-foreground); }
+.ic-sum__v { margin: 0; color: var(--foreground); }
+/* the plan lockups in the pricing table's sticky header */
+.ic-plan { display: flex; flex-direction: column; min-width: 0; height: 100%; padding: 12px 10px 10px; border-radius: 14px; corner-shape: superellipse(1.5); }
+/* coming-soon playbook cards */
+/* ---- a primary-nav section leaving (DemoApp): rows light up done → fold into a
+   "<label> complete" card → the card fades away ---- */
+.st-nav-leave { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.5s var(--ease-emphasized), opacity 0.4s ease; }
+.st-nav-leave__in { min-height: 0; overflow: hidden; }
+.st-nav-leave__rows { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.5s var(--ease-emphasized), opacity 0.35s ease; }
+.st-nav-leave__rows > * { min-height: 0; overflow: hidden; }
+.st-nav-leave__rows [data-slot='nav-item'] { transition: background 0.35s ease, color 0.35s ease; }
+/* the same beat for a finished setup checklist (the sub-nav's Onboarding Steps) */
+.st-nav-leave__rows [data-slot='checklist-item'] { transition: background 0.35s ease; }
+.st-nav-leave__card {
+  display: flex; align-items: center; gap: 10px; margin: 0 2px; padding: 12px 14px;
+  border-radius: 14px; corner-shape: superellipse(1.5); border: 1px solid color-mix(in srgb, var(--success) 35%, #fff);
+  background: color-mix(in srgb, var(--success-tint) 70%, var(--card)); font-size: 13.5px; font-weight: 600; color: color-mix(in srgb, var(--success) 72%, #000);
+  opacity: 0; transform: translateY(6px); transition: opacity 0.35s ease 0.15s, transform 0.4s var(--ease-back) 0.15s;
+}
+/* "you just made me smarter": the understanding meter inside the modal */
+.ic-smart { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 2px; }
+/* when the header is narrow the note gives way FIRST (the actions cluster
+   absorbs the squeeze, its controls hold, the note truncates), the title last */
+.st-content__hdr .ws-col__title { flex: 0 0 auto; min-width: 0; max-width: 50%; }
+.st-content__actions { flex: 0 1 auto; min-width: 0; }
+.st-content__actions > * { flex-shrink: 0; }
+/* A header LEAD sentence is the one thing in the cluster allowed to give way.
+   It stays on ONE line and ellipses (a shrinking wrapped sentence shreds into a
+   two-character column), and it LEAVES entirely once the header is too narrow
+   to say anything useful — measured on the header itself, not the viewport,
+   because the content column's width depends on which panes are open. */
+.st-content__hdr { container-type: inline-size; container-name: sthdr; }
+
+/* ---- the report card's reveal (clamp + fade + the hairline Show more row)
+   MOVED to components/report.css as `.rcard*`, so the marketing site's Fit
+   Check report renders the same card without loading this demo stylesheet.
+   Nothing to see here; edit it there. ---- */
+
+/* ---- a nav group that ARRIVES (the portal's Dashboards section, created by
+   the onboarding): it can't just be there on the next render — the eye has to
+   catch it. The group drops in, then a brand wash sweeps across it once. ---- */
+@keyframes st-nav-arrive-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes st-nav-arrive-wash {
+  0%   { opacity: 0; }
+  30%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+.st-nav-arrive {
+  position: relative;
+  animation: st-nav-arrive-in 0.5s var(--ease-emphasized, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+}
+.st-nav-arrive::after {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+  border-radius: 12px;
+  corner-shape: superellipse(1.5);
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 30%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: st-nav-arrive-wash 1.5s ease 0.35s 2 both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-nav-arrive, .st-nav-arrive::after { animation: none; opacity: 1; }
+  .st-nav-arrive::after { display: none; }
+}

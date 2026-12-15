@@ -1,0 +1,399 @@
+/* ============================================================
+   The Onboarding Loop System — components/chat.css
+   The Agent tier's conversation surface, ported from kit/chat.css
+   (with the finesse from slices/starter-layout folded in). Both the
+   static Agent components AND the live conversation engine emit this
+   exact `bp-` markup, so the two can never drift into lookalikes.
+   Resolves against the --bp-* bridge declared in theme.css.
+
+   Reusable parts:
+     .bp-chat / .bp-msg / .bp-msg--user   a message row (avatar + content)
+     .bp-bubble / .bp-bubble--user        the bot / user bubbles (squared tail)
+     .bp-thinking                         a bulb + label (dots fallback)
+     .bp-chat__elapsed / .bp-elapsed      the "Thought for Ns" divider
+     .bp-anim-* / .bp-line                the staggered build-out + line reveal
+   Bot bubbles are neutral grey; the user bubble picks up a hair more ink.
+   ============================================================ */
+
+.bp-chat { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- a message row ---------- */
+.bp-msg { position: relative; display: flex; gap: 12px; align-items: flex-start; }
+
+/* THE AGENT'S TURNS THREAD TOGETHER: a dashed line drops from one agent
+   avatar to the next through the avatar column, a hair of air at each end.
+   Since 2026-10-13 (Bal, a trial with the user turns indented to the bubble
+   line) it runs THROUGH what sits between them, a user turn or a "Thought for
+   Ns" divider, since neither reaches into that column any more: each draws
+   its own stretch, from 4px above itself to 4px short of the next thing. A
+   standalone block (mountBlock) between two agent turns still breaks it. */
+/* ★ THE HOUSE DASH IS 1px, 2 ON / 4 OFF, and it is the same dash everywhere a
+   guide, a leader, a chain or a pending outline is drawn (Bal, 2026-09-02: "make
+   sure all the dashes are 1px tight dashes, the same dash. It looks like we've
+   got different styles of dashes"). Before that sweep this line was 1.5 x 4/4,
+   the distribution chart's gridlines were 5/6 and its leaders 4/4, its crosshair
+   4/5 and an onboarding step's pending ring 1.5 x 2.6/2.8 — five dashes in one
+   screenshot. Anything new that dashes takes 2/4 at one pixel. */
+.bp-msg:not(.bp-msg--user):has(~ .bp-msg:not(.bp-msg--user))::before,
+.bp-msg:not(.bp-msg--user) ~ :is(.bp-msg--user, .bp-elapsed):has(~ .bp-msg:not(.bp-msg--user))::before {
+  content: ""; position: absolute; left: 19px; top: 42px; bottom: -12px;
+  width: 1px; transform: translateX(-50%);
+  background-image: repeating-linear-gradient(to bottom, var(--border-strong) 0 2px, transparent 2px 6px);
+}
+/* a stretch through a user turn or a divider starts where the last one
+   stopped (4px over its top: the 16px gap less the 12 the stretch above ran) */
+.bp-msg:not(.bp-msg--user) ~ :is(.bp-msg--user, .bp-elapsed):has(~ .bp-msg:not(.bp-msg--user))::before {
+  display: block; top: -4px;
+}
+.bp-msg__avatar {
+  flex: none; width: 38px; height: 38px;
+  border-radius: 50%; corner-shape: round;   /* avatars stay true circles, never squircled */
+  object-fit: cover; background: var(--bp-surface);
+}
+
+/* figure avatar (the agent head pokes out the top of its circle): the PNG is a
+   standalone floating illustration, absolutely placed, top overflowing — never
+   clipped into a disc. Same 38px footprint as a plain round <img> avatar. */
+.bp-fig-avatar { position: relative; flex: none; width: 38px; height: 38px; overflow: visible; }
+.bp-fig-avatar img { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; display: block; }
+
+.bp-msg__content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.bp-msg__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; line-height: 18px;          /* name + role read at the timestamp's size */
+}
+.bp-msg__who { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* THE HEAD IS ONE LINE, ALWAYS. `min-width: 0` above lets the who-block shrink,
+   but until the name and role themselves truncate they just WRAP, and a
+   two-line who-block beside a one-line timestamp reads as the two colliding.
+   It only shows up in a narrow chat column (the Fit Check's left pane at the
+   end of a run, the starter's col-4 panel), which is why it survived this long.
+   Both ellipsize; the role gives way first because it is the less important
+   half.
+
+   ★ THE NAME DOES NOT SHRINK AT ALL (2026-09-18). It used to carry a small
+   flex-shrink (0.2) so the role would take most of the squeeze, but an ellipsis
+   fires on ANY shortfall: the name's share of a 30px squeeze was a fraction of a
+   pixel and that was enough to render "Bal" as "B…" beside a role that still had
+   room to give (the site dock's chat at 390px). It keeps its full width now and
+   the role takes the whole squeeze; `max-width: 100%` is what still ellipsizes a
+   name too long to fit on its own. */
+.bp-msg__name { flex: 0 0 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--bp-msg-name); }
+.bp-msg__role { flex: 1 8 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--bp-msg-meta); }
+.bp-msg__time { flex: none; font-size: 12px; font-weight: 400; color: var(--bp-msg-meta); }
+
+/* ---------- the bot bubble ---------- */
+.bp-bubble {
+  align-self: stretch;                  /* runs full width, so its right edge lines up with
+                                           the timestamp above and any answer widget below */
+  max-width: 100%;
+  background: var(--bp-bubble-bg);
+  border: 1px solid var(--bp-bubble-border);
+  border-radius: var(--bp-radius-btn); corner-shape: superellipse(1.5);   /* same radius as the buttons */
+  border-top-left-radius: 0;            /* sharp tail toward the avatar */
+  padding: 9px 14px;                    /* starter finesse (kit default was 8/12) */
+  font-size: 15px; line-height: 23px; font-weight: 400;
+  overflow-wrap: break-word;            /* text wraps INSIDE the bubble as its column resizes */
+  color: var(--bp-surface-foreground);
+}
+.bp-bubble p { margin: 0; }
+.bp-bubble p + p { margin-top: 14px; }
+/* A LINK THE AGENT HANDS YOU, inside the bubble and under the copy (see
+   BubbleLink in convo-engine.ts). It reads as an ADDRESS rather than a button —
+   the brand ink and the ruled underline a link wears — because that is what it
+   is: the one thing in the message you are meant to click. Its own block, so a
+   long URL cannot wrap through the middle of the sentence above it. */
+.bp-bubble__link {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 10px;
+  color: var(--primary);
+  font-size: 15px; font-weight: 600; line-height: 20px;
+  text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklab, var(--primary) 38%, transparent);
+  overflow-wrap: anywhere;
+}
+.bp-bubble__link:hover { text-decoration-color: currentColor; }
+/* the glyph says what the link OPENS; it never wraps away from the address */
+.bp-bubble__linkico { flex: none; width: 17px; height: 17px; }
+
+/* ---------- the user message ----------
+   Avatar on the right; the name row keeps its natural order (name left, time
+   right) and the bubble runs full width, like the bot's — the speakers read by
+   which side the avatar + tail sit on, not by a chat-app right-alignment. */
+.bp-msg--user { flex-direction: row-reverse; }
+/* A TRIAL (Bal, 2026-10-13): the user's turn starts where the agent's bubble
+   starts, the agent's avatar column (38 + the row's 12 gap) left empty, so
+   the two speakers read apart by width as well as by side. He may want it
+   back to full width: delete this line. */
+.bp-msg--user { padding-left: 50px; }
+.bp-bubble--user {
+  align-self: stretch;
+  background: var(--bp-bubble-user-bg);   /* a shade darker than the agent bubble */
+  border-color: var(--bp-bubble-border);
+  border-radius: var(--bp-radius-btn); corner-shape: superellipse(1.5);
+  border-top-right-radius: 0;          /* sharp tail toward the right-side avatar */
+  color: var(--bp-surface-foreground);
+}
+/* an unknown user: a light-gray circle with a slightly darker ring, holding
+   initials (e.g. "ME") when there's no photo. A <span>, no src. */
+/* the user drawn instead of initialled (ConvoOptions.userAvatar; the
+   system's guest, components/product/guest-avatar.tsx): the drawing fills the
+   disc, the same hairline ring round it */
+.bp-msg__avatar--drawn {
+  box-sizing: border-box;
+  border: 1px solid var(--bp-border-strong);
+  overflow: hidden;
+  display: grid;
+}
+.bp-msg__avatar--empty {
+  box-sizing: border-box;          /* the 1px ring stays inside the avatar's size */
+  background: var(--bp-gray-100);
+  border: 1px solid var(--bp-border-strong);
+  display: grid; place-items: center;
+  font-size: 12px; font-weight: 600; letter-spacing: .02em;
+  color: var(--bp-surface-muted);
+}
+
+/* ---------- thinking ---------- */
+.bp-thinking {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--bp-bubble-bg);
+  border: 1px solid var(--bp-bubble-border);
+  border-radius: var(--bp-radius-btn); corner-shape: superellipse(1.5);
+  border-top-left-radius: 0;
+  padding: 9px 14px;
+  font-size: 15px; color: var(--bp-surface-foreground);
+}
+/* the bulb glyph: full opacity, a gentle scale-breathe. Ink outline (.primary,
+   the surface foreground) over a BRAND fill (.secondary), so the mark reads
+   as the deploy's own. Sized 43px (a fifth up from the 36px pass) with the
+   outline pinned a touch heavier (3.0 user units) so the doodle line holds its
+   weight in the bubble. A Lottie doodle drops into the same slot; the inline
+   glyph + the dots are the fallbacks. ★ 34px since 2026-10-07 (Bal: "20%
+   smaller"), the 3-unit line kept at the same weight on screen (3.8). */
+/* ★ the colours and the stroke widths are the base rule's (kit.css "DOODLE
+   COLOUR", 2026-10-07). This seat used to pin every `.primary` stroke to 3px,
+   which made the fine lines as heavy as the main ones, and set the fill with
+   the baked 16% opacity still on it, which made the brand fill a pale tint. */
+.bp-thinking__bulb { width: 34px; height: 34px; flex: none; color: var(--bp-surface-foreground); display: block; opacity: 1; }
+.bp-thinking__bulb svg { width: 100%; height: 100%; }
+/* the bulb's own line weight, every line alike, as it always was in this seat
+   (kit.css --doodle-stroke-wait, shared with the status ladder) */
+.bp-thinking__bulb .primary { stroke-width: var(--doodle-stroke-wait, 3.8); }
+@media (prefers-reduced-motion: no-preference) {
+  .bp-thinking__bulb--pulse { animation: bp-bulb-pulse 1.1s ease-in-out infinite; }
+}
+@keyframes bp-bulb-pulse { 0%,100% { transform: scale(.94); } 50% { transform: scale(1); } }
+
+
+/* thinking as a bubble VARIANT (same bubble later expands into the reply, via the
+   engine's think->reply morph) + the dots fallback when no bulb is available */
+.bp-bubble--thinking { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; }
+.bp-thinklbl { color: var(--bp-surface-foreground); }
+.bp-dots { display: inline-flex; align-items: center; gap: 4px; color: var(--bp-accent); }
+.bp-dots i { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: currentColor; opacity: .35; }
+@media (prefers-reduced-motion: no-preference) {
+  .bp-dots i { animation: bp-dots 1s ease-in-out infinite; }
+  .bp-dots i:nth-child(2) { animation-delay: .16s; } .bp-dots i:nth-child(3) { animation-delay: .32s; }
+}
+@keyframes bp-dots { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
+
+/* inline answer options attached under an agent bubble */
+.bp-answer { margin-top: 0; }
+.bp-answer.is-done { pointer-events: none; }   /* once answered, the widget is a static record */
+
+/* ---------- elapsed / "thought for" divider ----------
+   Sits between a user turn and the agent's considered reply, showing how long
+   the agent took: a centred, quiet label with a hairline running out each side. */
+.bp-chat__elapsed {
+  display: flex; align-items: center; gap: 12px;
+  margin: 2px 0;
+  font-size: 12px; line-height: 18px; color: var(--bp-surface-muted);
+  white-space: nowrap;
+}
+.bp-chat__elapsed::before,
+.bp-chat__elapsed::after {
+  content: ""; flex: 1; height: 1px; background: var(--bp-border);
+}
+
+/* ---- sequenced-build variant ----
+   Instead of the whole divider hard-cutting in, it assembles in two beats: the
+   hairline draws out from the centre first, then the label pops in. Uses explicit
+   line spans (the base ::before/::after hairlines are dropped here) so each part
+   carries its own delay. */
+.bp-elapsed { position: relative; }
+.bp-elapsed::before, .bp-elapsed::after { display: none; }
+/* THE DIVIDER STARTS ON THE BUBBLE LINE (Bal, 2026-10-13, a trial): the
+   avatar column left clear, like the user's turns (.bp-msg--user), so the
+   agent's thread runs past it */
+.bp-chat > .bp-elapsed { margin-left: 50px; }
+/* its stretch of the thread sits back in the avatar column, 50px to its left */
+/* and it reaches 2px further each way, over the divider's own 2px margins */
+.bp-msg:not(.bp-msg--user) ~ .bp-elapsed:has(~ .bp-msg:not(.bp-msg--user))::before { left: -31px; top: -6px; bottom: -14px; height: auto; background-color: transparent; }
+.bp-elapsed__line { flex: 1 1 auto; height: 1px; background: var(--bp-border); transform-origin: center; }
+.bp-elapsed__txt  { flex: none; }
+.bp-elapsed:not(.is-build) .bp-elapsed__line,
+.bp-elapsed:not(.is-build) .bp-elapsed__txt { opacity: 0; }
+.bp-elapsed.is-build .bp-elapsed__line { animation: bp-elapsed-line .4s var(--bp-ease-emphasized, cubic-bezier(.22,1,.36,1)) both; }
+.bp-elapsed.is-build .bp-elapsed__txt  { animation: bp-elapsed-txt .34s var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) .22s both; }
+@keyframes bp-elapsed-line { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+@keyframes bp-elapsed-txt  { from { opacity: 0; transform: translateY(3px) scale(.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .bp-elapsed.is-build .bp-elapsed__line, .bp-elapsed.is-build .bp-elapsed__txt { animation: none; }
+}
+
+/* ---------- hint ---------- */
+.bp-hint {
+  padding: 0 4px;
+  font-size: 12px; line-height: 18px; color: var(--bp-msg-meta);   /* lighter than the body */
+}
+.bp-hint b { font-weight: 600; }
+
+/* ---------- build-out entrances ----------
+   Conversation parts don't just appear — each atomic part builds out with one
+   quick, snappy move: a scale-up from 70% + fade on an ease-in-out-back curve,
+   so it anticipates on the way in and overshoots slightly on the way out. Parts
+   enter as an overlapping wave (avatar -> name/role -> time -> bubble -> the copy
+   inside), staggered by a per-element animation-delay (`both` keeps each part
+   hidden at its start frame until its turn). */
+@keyframes bp-build-in {
+  0%   { opacity: 0; transform: scale(.7); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.bp-anim-in {
+  animation: bp-build-in var(--bp-dur-snap, .3s) var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) both;
+  transform-origin: top left;
+}
+@media (prefers-reduced-motion: reduce) { .bp-anim-in { animation: none; } }
+
+/* ---------- rise-in (for parts that shouldn't scale) ----------
+   Full-width rows (answer options, CTAs, cards) read wrong scaled from 70% — they
+   slide up from just below + fade on the same ease-in-out-back curve, keeping the
+   little anticipate/overshoot without the zoom. */
+@keyframes bp-rise-in {
+  0%   { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.bp-anim-rise {
+  /* `backwards` (not `both`): hide during the stagger delay, but revert to the
+     element's own styles after, so e.g. a disabled button's .45 opacity still wins. */
+  animation: bp-rise-in var(--bp-dur-snap, .3s) var(--bp-ease-back, cubic-bezier(.68,-0.6,.32,1.6)) backwards;
+}
+@media (prefers-reduced-motion: reduce) { .bp-anim-rise { animation: none; } }
+
+/* ---------- line-by-line text reveal ----------
+   Bubble copy isn't scaled in as one block — each wrapped line rises up from the
+   bottom of its own clip, one after another. `.bp-line` is the clip; `.bp-line__in`
+   is the text that slides (nowrap, so a pre-measured line never re-wraps while its
+   bubble is mid-expand). A clean ease-out keeps the text crisp. */
+.bp-line { display: block; overflow: hidden; }
+.bp-line__in { display: block; white-space: nowrap; }
+.bp-anim-line {
+  animation: bp-line-rise var(--bp-dur-snap, .3s) var(--bp-ease-emphasized, cubic-bezier(.22,1,.36,1)) both;
+}
+@keyframes bp-line-rise {
+  0%   { opacity: 0; transform: translateY(100%); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) { .bp-anim-line { animation: none; } }
+
+/* ============================================================ ATTACHMENTS
+   A staged card attachment: a chip in a composer (launcher / chat) and, once
+   sent, echoed under the user message. `.bp-attach` is shared by both the React
+   <AttachChip> and the engine-rendered in-message chips (convo-engine user()). */
+.bp-attach {
+  display: inline-flex; align-items: center; gap: 6px;
+  max-width: 232px; height: 30px; padding: 0 8px 0 9px;
+  border-radius: 10px; corner-shape: superellipse(1.5);
+  background: var(--card); border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-xs);
+  font-size: 12px; line-height: 1; white-space: nowrap;
+}
+.bp-attach__clip { flex: none; display: grid; place-items: center; color: var(--ctl-icon); }
+.bp-attach__clip svg { display: block; }
+.bp-attach__accent { flex: none; font-weight: 700; color: var(--primary); }
+.bp-attach__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--foreground); }
+.bp-attach__x {
+  flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: 0 -2px 0 1px;
+  border: none; background: transparent; color: var(--ctl-icon); cursor: pointer;
+  border-radius: 6px; corner-shape: superellipse(1.5); transition: background .12s ease, color .12s ease;
+}
+.bp-attach__x:hover { background: var(--fill); color: var(--foreground); }
+
+/* staged in a COMPOSER the chip spans the field's full width however short the
+   text (the ellipsis still clips long titles), the remove X pinned to the far
+   edge; the echo chips under a sent message keep the compact base size */
+.bp-attach--field { width: 100%; max-width: none; }
+.bp-attach--field .bp-attach__x { margin-left: auto; }
+
+/* a KNOWLEDGE chip (knowledge-chip.tsx): the same chip, carrying a fact the
+   agent learned rather than a card it clipped on. The glyph takes the brand ink
+   so it reads as something the agent knows, not something it holds. */
+.bp-attach--knowledge .bp-attach__clip { color: var(--primary); }
+
+/* the row of attachment chips echoed under a sent user message (right-aligned) */
+.bp-attachrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; justify-content: flex-end; }
+
+/* ============================================================
+   .bp-chatintro — how a conversation OPENS (components/product/chat-intro.tsx):
+   the big mark over the ONE headline, with an optional subline. Promoted out of
+   the [client] demo's `.pi-hero` so the demo's intake, the demo's conversation
+   panel and the site's Fit Check all draw the same thing.
+   ============================================================ */
+.bp-chatintro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+/* THE AVATAR IS A FLOATING PNG, never in a disc (see the avatars rule). */
+.bp-chatintro__avatar {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  user-select: none;
+}
+
+/* A DOODLE IN THE MARK'S PLACE: ink outline over a brand fill, the pair every
+   doodle seat on a plain surface uses. ★ THE OPACITY HAS TO BE RESTATED or the
+   fill is multiplied down to nothing by the baked `o: 16` attribute — see the
+   long note in components/product/doodle.tsx. */
+.bp-chatintro__lottie { width: 84px; height: 84px; flex: none; }
+
+/* A VIDEO MARK IS CIRCLE-MASKED. The agent artwork is a circular cutout on a
+   transparent ground, and that ground leaves ragged corners that are invisible
+   at 38px and obvious at 110 (Bal, 2026-08-29). `clip-path` rather than
+   `border-radius` so the global squircle cannot re-square it, and
+   `object-fit: cover` because a video frame is not guaranteed square. */
+.bp-chatintro__video {
+  clip-path: circle(50%);
+  object-fit: cover;
+  display: block;
+}
+
+/* LARGER, for a conversation that opens on a page of its own rather than in a
+   column: the Fit Check gives the agent's face the top of the card, because on
+   a marketing page the person asking is half of what you are deciding about. */
+/* ★ 110px is a CEILING set by the artwork, not a taste. The agent stills in
+   site/public/avatars are 192px square, so anything much past this upscales on
+   a 2x display and the edge goes soft. A bigger export raises the ceiling. */
+.bp-chatintro--lg .bp-chatintro__avatar { width: 110px; height: 110px }
+.bp-chatintro--lg .bp-chatintro__title { font-size: 26px }
+
+.bp-chatintro__title {
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+.bp-chatintro__sub {
+  max-width: 34ch;
+  margin: -4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
